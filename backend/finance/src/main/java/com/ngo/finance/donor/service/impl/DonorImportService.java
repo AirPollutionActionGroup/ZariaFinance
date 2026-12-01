@@ -263,10 +263,19 @@ public class DonorImportService {
         }
 
         // ID document: required for a domestic donor; the type must be offered to the domicile.
-        DocumentTypeMaster idType = null;
+        // A passport is an ID document too (id_type Passport ID): its number is the donor's passport.
+        // An older file's passport_id column, with no id_type / id_number, is read as that.
+        String idTypeText = trim(row.getIdType());
         String idNumber = trim(row.getIdNumber());
-        if (!blank(row.getIdType())) {
-            String raw = row.getIdType().trim();
+        String legacyPassport = trim(row.getPassportId());
+        if (idTypeText == null && idNumber == null && legacyPassport != null) {
+            idTypeText = ctx.documentTypes.stream().filter(DonorImportService::isPassport)
+                    .map(DocumentTypeMaster::getName).findFirst().orElse("Passport ID");
+            idNumber = legacyPassport;
+        }
+        DocumentTypeMaster idType = null;
+        if (idTypeText != null) {
+            String raw = idTypeText;
             idType = ctx.documentTypes.stream()
                     // By name, ignoring case, spaces and underscores — so "PAN Card", "pan card" and "PAN_CARD" all match.
                     .filter(t -> letters(t.getName()).equals(letters(raw)))
@@ -279,7 +288,7 @@ public class DonorImportService {
             }
         }
         if (domicile == FundSourceDomicile.DOMESTIC) {
-            if (blank(row.getIdType())) {
+            if (idTypeText == null) {
                 errors.add("id_type is required for a domestic donor, e.g. PAN Card");
             }
             if (idNumber == null) {
@@ -287,15 +296,22 @@ public class DonorImportService {
             }
         }
         if (domicile != FundSourceDomicile.DOMESTIC) {
-            if (idNumber != null && blank(row.getIdType())) {
+            if (idNumber != null && idTypeText == null) {
                 errors.add("id_type is required with id_number");
-            } else if (idNumber == null && !blank(row.getIdType())) {
+            } else if (idNumber == null && idTypeText != null) {
                 errors.add("id_number is required with id_type");
             }
         }
+        String passport = null;
         if (idType != null && idNumber != null) {
             idNumber = idNumber.toUpperCase(Locale.ROOT);
             r.setIdDocument(idType.getName() + " " + idNumber);
+            if (isPassport(idType)) {
+                passport = idNumber;
+                if (passport.length() > 9) {
+                    errors.add(idType.getName() + " must be at most 9 characters");
+                }
+            }
         }
         // The donor type's required documents (Masters → Document types → "Required for"),
         // checked here so a dry run shows it on the row rather than failing the save.
@@ -309,7 +325,6 @@ public class DonorImportService {
 
         // Foreign details.
         String foreignCountry = null;
-        String passport = trim(row.getPassportId());
         if (domicile == FundSourceDomicile.FOREIGN) {
             if (!blank(row.getForeignCountry())) {
                 CountryMaster c = matchCountry(row.getForeignCountry(), ctx);
@@ -321,14 +336,8 @@ public class DonorImportService {
                     foreignCountry = c.getCountryName();
                 }
             }
-            if (type != null && type.getName().equalsIgnoreCase("Individual") && passport == null) {
-                errors.add("passport_id is required for a foreign individual");
-            }
-            if (passport != null && passport.length() > 9) {
-                errors.add("passport_id must be at most 9 characters");
-            }
-        } else if (!blank(row.getForeignCountry()) || !blank(row.getForeignFundSourceType()) || passport != null) {
-            errors.add("foreign_country / foreign_fund_source_type / passport_id are only for foreign donors");
+        } else if (!blank(row.getForeignCountry()) || !blank(row.getForeignFundSourceType())) {
+            errors.add("foreign_country / foreign_fund_source_type are only for foreign donors");
         }
 
         // Donor email and phone, the primary contact.
@@ -466,6 +475,11 @@ public class DonorImportService {
 
     private static String trim(String s) {
         return blank(s) ? null : s.trim();
+    }
+
+    /** "Passport ID", "Passport" … — the document type whose number is the donor's passport. */
+    private static boolean isPassport(DocumentTypeMaster t) {
+        return letters(t.getName()).startsWith("passport");
     }
 
     private static boolean blank(String s) {

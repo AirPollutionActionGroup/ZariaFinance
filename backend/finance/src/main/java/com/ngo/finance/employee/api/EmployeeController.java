@@ -1,6 +1,9 @@
 package com.ngo.finance.employee.api;
 
 import com.ngo.finance.employee.dto.request.CreateEmployeeRequest;
+import com.ngo.finance.employee.dto.request.EmployeeImportRequest;
+import com.ngo.finance.employee.dto.response.EmployeeImportResponse;
+import com.ngo.finance.employee.service.EmployeeImportService;
 import com.ngo.finance.employee.dto.request.UpdateEmployeeRequest;
 import com.ngo.finance.employee.dto.request.UpdateEmployeeStatusRequest;
 import com.ngo.finance.employee.dto.response.EmployeeResponse;
@@ -47,12 +50,20 @@ public class EmployeeController {
 
     private final EmployeeDocumentService employeeDocumentService;
 
+    private final EmployeeImportService employeeImportService;
+
     @PostMapping
     @Operation(summary = "Register a new employee")
     public ResponseEntity<EmployeeResponse> createEmployee(@Valid @RequestBody CreateEmployeeRequest request) {
         log.info("POST /api/v1/employees - Registering new employee");
         EmployeeResponse response = employeeService.createEmployee(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/import")
+    @Operation(summary = "Import employees from CSV rows — dryRun checks and reports every row without saving")
+    public ResponseEntity<EmployeeImportResponse> importEmployees(@Valid @RequestBody EmployeeImportRequest request) {
+        return ResponseEntity.ok(employeeImportService.importEmployees(request));
     }
 
     @PutMapping("/{id}")

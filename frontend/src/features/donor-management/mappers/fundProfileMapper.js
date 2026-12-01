@@ -128,12 +128,24 @@ export function toFundProfileRequest(values) {
 
   const utilisationRules = (values.utilisationRules || [])
     .filter((r) => (r.ruleType || '').trim())
-    .map((r) => ({
-      ruleType: r.ruleType,
-      otherRuleType: r.ruleType === 'OTHER_CUSTOM' ? trimOrNull(r.otherRuleType) : null,
-      limitPercentage: numOrNull(r.limitPercentage),
-      description: trimOrNull(r.description),
-    }));
+    .map((r) => {
+      const budgetLine = r.ruleType === 'BUDGET_LINE';
+      const yearIds = budgetLine ? (r.financialYearIds || []).map(Number) : [];
+      return {
+        ruleType: r.ruleType,
+        otherRuleType: r.ruleType === 'OTHER_CUSTOM' ? trimOrNull(r.otherRuleType) : null,
+        limitPercentage: ['ADMIN_OVERHEAD_COST', 'OTHER_CUSTOM'].includes(r.ruleType) ? numOrNull(r.limitPercentage) : null,
+        description: trimOrNull(r.description),
+        // Budget line: each line's % per picked year (the form keys a year's box as "fy<id>").
+        financialYearIds: yearIds,
+        budgetLines: budgetLine
+          ? (r.budgetLines || []).map((l) => ({
+              budgetCategoryId: numOrNull(l.budgetCategoryId),
+              limits: yearIds.map((id) => ({ financialYearId: id, limitPercentage: numOrNull(l.limits?.[`fy${id}`]) })),
+            }))
+          : [],
+      };
+    });
 
   const disbursementActive = !isBlank(values.totalAmount) || (values.tranches || []).length > 0;
   const fc = foreignContributionOf(values);
@@ -250,6 +262,12 @@ export function toFundProfileFormValues(dto) {
       otherRuleType: r.otherRuleType || '',
       limitPercentage: r.limitPercentage ?? '',
       description: r.description || '',
+      financialYearIds: (r.financialYears || []).map((y) => String(y.id)),
+      budgetLines: (r.budgetLines || []).map((l) => ({
+        budgetCategoryId: String(l.budgetCategoryId),
+        budgetCategoryName: l.budgetCategoryName || '',
+        limits: Object.fromEntries((l.limits || []).map((x) => [`fy${x.financialYearId}`, x.limitPercentage ?? ''])),
+      })),
     })),
     disbursementType: rule?.disbursementType || 'LUMP_SUM',
     totalAmount: rule?.totalAmount ?? '',

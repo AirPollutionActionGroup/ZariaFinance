@@ -1,7 +1,9 @@
 import { Typography } from '@mui/material';
 import { CsvImportPage } from '../../../shared/components/import/CsvImportPage.jsx';
+import { useTallyHandOver } from '../../tally-import/hooks/useTallyHandOver.js';
 import { formatForeign } from '../../donor-management/lib/foreignContribution.js';
 import { useImportCreditNotes } from '../hooks/useCreditNotes.js';
+import { useCreditNoteImportOptions } from '../hooks/useCreditNoteImportOptions.js';
 import { IMPORT_COLUMNS, errorReportCsv, readImportFile, rowsToCsv, templateCsv } from '../lib/creditNoteImport.js';
 
 const isFc = (draft) => String(draft.book || '').toUpperCase() === 'FC';
@@ -20,6 +22,9 @@ const SPEC = {
   readImportFile,
   errorReportCsv,
   rowsToCsv,
+  // Payment mode, bank account, donor, fund and tranche are picked from the masters in the row editor.
+  useEditorOptions: useCreditNoteImportOptions,
+  editorClears: { donorCode: ['fundProfileCode', 'trancheCode'], fundProfileCode: ['trancheCode'] },
   editorLayout: [
     { field: 'tallyVoucherNo', md: 3 },
     { field: 'tallyVoucherType', md: 3 },
@@ -57,5 +62,6 @@ const SPEC = {
 /** Import credit notes from a CSV file — /credit-notes/import. */
 export function CreditNoteImportPage() {
   const importNotes = useImportCreditNotes();
-  return <CsvImportPage spec={SPEC} importNotes={importNotes} />;
+  const fromTally = useTallyHandOver();
+  return <CsvImportPage spec={SPEC} importNotes={importNotes} initialRows={fromTally} />;
 }

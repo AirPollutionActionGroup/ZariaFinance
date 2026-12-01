@@ -1,6 +1,8 @@
 import { Typography } from '@mui/material';
 import { CsvImportPage } from '../../../shared/components/import/CsvImportPage.jsx';
+import { useTallyHandOver } from '../../tally-import/hooks/useTallyHandOver.js';
 import { useImportDebitNotes } from '../hooks/useDebitNotes.js';
+import { useDebitNoteImportOptions } from '../hooks/useDebitNoteImportOptions.js';
 import { IMPORT_COLUMNS, errorReportCsv, readImportFile, rowsToCsv, templateCsv } from '../lib/debitNoteImport.js';
 
 const SPEC = {
@@ -19,6 +21,13 @@ const SPEC = {
   readImportFile,
   errorReportCsv,
   rowsToCsv,
+  // Outflow line, reason, payee, payment mode, bank, group / ledger, donor and fund are picked from the masters.
+  useEditorOptions: useDebitNoteImportOptions,
+  editorClears: {
+    payeeCategory: ['payeeCode'],
+    paymentGroup: ['ledger'],
+    donorCode: ['fundProfileCode'],
+  },
   editorLayout: [
     { field: 'tallyVoucherNo', md: 3 },
     { field: 'tallyVoucherType', md: 3 },
@@ -62,5 +71,6 @@ const SPEC = {
 /** Import debit notes from a CSV file — /debit-notes/import. */
 export function DebitNoteImportPage() {
   const importNotes = useImportDebitNotes();
-  return <CsvImportPage spec={SPEC} importNotes={importNotes} />;
+  const fromTally = useTallyHandOver();
+  return <CsvImportPage spec={SPEC} importNotes={importNotes} initialRows={fromTally} />;
 }

@@ -178,13 +178,104 @@ public class FundProfileValidator implements ConstraintValidator<ValidFundProfil
         return valid;
     }
 
-    /** otherRuleType is required only when ruleType is the custom/"Other" option. */
+    /**
+     * Admin / Overhead and Other need one Limit % (Other also its name); Free (no cap) needs nothing;
+     * Budget line needs years, lines, a % per line per year, and each year's total within 100%.
+     */
     private boolean validateUtilisationRule(UtilisationRuleItem item, ConstraintValidatorContext context, int u) {
-        if (item.getRuleType() == RestrictionRuleType.OTHER_CUSTOM && isBlank(item.getOtherRuleType())) {
+        RestrictionRuleType type = item.getRuleType();
+        if (type == null) {
+            return true; // @NotNull reports it
+        }
+        boolean valid = true;
+        if (type == RestrictionRuleType.OTHER_CUSTOM && isBlank(item.getOtherRuleType())) {
             error(context, "Custom rule type is required", "utilisationRules", u, "otherRuleType");
+            valid = false;
+        }
+        if (type == RestrictionRuleType.ADMIN_OVERHEAD_COST || type == RestrictionRuleType.OTHER_CUSTOM) {
+            if (item.getLimitPercentage() == null) {
+                error(context, "Limit % is required", "utilisationRules", u, "limitPercentage");
+                valid = false;
+            } else if (!isPercent(item.getLimitPercentage())) {
+                error(context, "Must be between 0 and 100", "utilisationRules", u, "limitPercentage");
+                valid = false;
+            }
+        }
+        if (type == RestrictionRuleType.BUDGET_LINE) {
+            valid = validateBudgetLines(item, context, u) && valid;
+        }
+        return valid;
+    }
+
+    private boolean validateBudgetLines(UtilisationRuleItem item, ConstraintValidatorContext context, int u) {
+        boolean valid = true;
+        List<Long> years = item.getFinancialYearIds() == null ? List.of() : item.getFinancialYearIds();
+        List<com.ngo.finance.donor.dto.request.CreateFundProfileRequest.BudgetLineItem> lines =
+                item.getBudgetLines() == null ? List.of() : item.getBudgetLines();
+        if (years.isEmpty()) {
+            error(context, "Pick at least one financial year", "utilisationRules", u, "financialYearIds");
+            valid = false;
+        }
+        if (lines.isEmpty()) {
+            error(context, "Add at least one budget line", "utilisationRules", u, "budgetLines");
             return false;
         }
-        return true;
+        java.util.Set<Long> seenLines = new java.util.HashSet<>();
+        java.util.Map<Long, BigDecimal> yearTotals = new java.util.HashMap<>();
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            if (line.getBudgetCategoryId() == null) {
+                error(context, "Pick the budget line", "utilisationRules", u, "budgetLines", i, "budgetCategoryId");
+                valid = false;
+            } else if (!seenLines.add(line.getBudgetCategoryId())) {
+                error(context, "This budget line is already listed", "utilisationRules", u, "budgetLines", i, "budgetCategoryId");
+                valid = false;
+            }
+            for (Long year : years) {
+                BigDecimal pct = limitFor(line, year);
+                String key = "fy" + year; // as the form names the box
+                if (pct == null) {
+                    error(context, "Limit % is required", "utilisationRules", u, "budgetLines", i, "limits", key);
+                    valid = false;
+                } else if (!isPercent(pct)) {
+                    error(context, "Must be between 0 and 100", "utilisationRules", u, "budgetLines", i, "limits", key);
+                    valid = false;
+                } else {
+                    yearTotals.merge(year, pct, BigDecimal::add);
+                }
+            }
+        }
+        // One year's limits across all lines may not add up to more than 100%.
+        for (Long year : years) {
+            BigDecimal total = yearTotals.getOrDefault(year, BigDecimal.ZERO);
+            if (total.compareTo(HUNDRED) > 0) {
+                for (int i = 0; i < lines.size(); i++) {
+                    if (limitFor(lines.get(i), year) != null) {
+                        error(context, "Year total " + total.stripTrailingZeros().toPlainString() + "% — max 100%",
+                                "utilisationRules", u, "budgetLines", i, "limits", "fy" + year);
+                    }
+                }
+                valid = false;
+            }
+        }
+        return valid;
+    }
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    private static boolean isPercent(BigDecimal value) {
+        return value.signum() >= 0 && value.compareTo(HUNDRED) <= 0;
+    }
+
+    private static BigDecimal limitFor(com.ngo.finance.donor.dto.request.CreateFundProfileRequest.BudgetLineItem line, Long year) {
+        if (line.getLimits() == null) {
+            return null;
+        }
+        return line.getLimits().stream()
+                .filter(l -> year.equals(l.getFinancialYearId()))
+                .map(com.ngo.finance.donor.dto.request.CreateFundProfileRequest.YearLimitItem::getLimitPercentage)
+                .filter(java.util.Objects::nonNull)
+                .findFirst().orElse(null);
     }
 
     /** The "Additional Fields" each release criterion's type requires. */

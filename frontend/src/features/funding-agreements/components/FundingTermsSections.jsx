@@ -484,12 +484,75 @@ function movementWarning(code, profile) {
   return null;
 }
 
+/**
+ * A Budget line rule: each line with its % and amount per financial year, and each
+ * year's total across the lines.
+ */
+function BudgetLineLimits({ rule, committed }) {
+  const years = rule.financialYears || [];
+  const amountOf = (pct) => (committed && pct != null ? formatInrExact(Math.round((committed * Number(pct)) / 100)) : null);
+  const head = { fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'text.secondary' };
+  const cell = { fontSize: 13, py: 0.75, borderBottom: '1px solid var(--line)' };
+  const totals = years.map((y) =>
+    rule.budgetLines.reduce((sum, l) => sum + (Number(l.limits.find((x) => x.financialYearId === y.id)?.limitPercentage) || 0), 0),
+  );
+  const columns = `minmax(120px, 1.2fr) ${years.map(() => 'minmax(110px, 1fr)').join(' ')}`;
+  return (
+    <Box>
+      <Typography sx={{ fontWeight: 600, fontSize: 14, mb: 0.75 }}>
+        {rule.ruleTypeLabel || 'Budget line'}
+        {rule.description ? (
+          <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary', fontSize: 13 }}> · {rule.description}</Box>
+        ) : null}
+      </Typography>
+      <Box sx={{ overflowX: 'auto' }}>
+        <Box role="table" aria-label="Budget line limits" sx={{ display: 'grid', gridTemplateColumns: columns, columnGap: 2, minWidth: 'min-content' }}>
+          <Box role="row" sx={{ display: 'contents' }}>
+            <Typography role="columnheader" sx={{ ...head, pb: 0.5 }}>Budget line</Typography>
+            {years.map((y) => (
+              <Typography role="columnheader" key={y.id} sx={{ ...head, pb: 0.5, textAlign: 'right' }}>{y.code}</Typography>
+            ))}
+          </Box>
+          {rule.budgetLines.map((line) => (
+            <Box role="row" key={line.budgetCategoryId} sx={{ display: 'contents' }}>
+              <Typography role="cell" sx={{ ...cell, fontWeight: 600 }}>{line.budgetCategoryName}</Typography>
+              {years.map((y) => {
+                const pct = line.limits.find((x) => x.financialYearId === y.id)?.limitPercentage;
+                return (
+                  <Box role="cell" key={y.id} sx={{ ...cell, textAlign: 'right' }}>
+                    <Typography component="span" sx={{ fontSize: 13, fontWeight: 700 }}>{pct != null ? `${Number(pct)}%` : '—'}</Typography>
+                    {amountOf(pct) ? (
+                      <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{amountOf(pct)}</Typography>
+                    ) : null}
+                  </Box>
+                );
+              })}
+            </Box>
+          ))}
+          <Box role="row" sx={{ display: 'contents' }}>
+            <Typography role="cell" sx={{ fontSize: 12.5, color: 'text.secondary', pt: 0.75 }}>Year total</Typography>
+            {totals.map((t, i) => (
+              <Typography role="cell" key={years[i].id} sx={{ fontSize: 12.5, pt: 0.75, textAlign: 'right' }}>
+                <strong>{Number(t.toFixed(2))}%</strong>
+                {amountOf(t) ? <Box component="span" sx={{ color: 'text.secondary' }}> · {amountOf(t)}</Box> : null}
+              </Typography>
+            ))}
+          </Box>
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
 export function SpendingRules({ profile }) {
   const programme = programmeLabel(profile);
   const movement = movementRule(profile);
   const committed = committedOf(profile);
-  // Only real caps count — a row without a percentage (e.g. "Not applicable") isn't a limit.
-  const limits = profile.utilisationRules.filter((r) => r.limitPercentage != null);
+  // Single caps (Admin / Other), Budget line rules (per line, per year) and Free (no cap).
+  const limits = profile.utilisationRules.filter(
+    (r) => r.limitPercentage != null || r.budgetLines?.length || r.ruleType === 'FREE_NO_CAP',
+  );
+  const hasBudgetLines = limits.some((r) => r.budgetLines?.length);
   const code = classOf(profile);
   const cls = code ? CLASS_BY_CODE[code] : null;
 
@@ -548,10 +611,22 @@ export function SpendingRules({ profile }) {
           icon={PieChartOutlineOutlinedIcon}
           label="Spending limits"
           note={limits.length ? 'Most of the fund a cost type may use' : 'No cost type is capped'}
+          wide={hasBudgetLines}
         >
           {limits.length ? (
             <Stack spacing={1.25}>
               {limits.map((rule, index) => {
+                if (rule.budgetLines?.length) {
+                  return <BudgetLineLimits key={rule.id ?? index} rule={rule} committed={committed} />;
+                }
+                if (rule.ruleType === 'FREE_NO_CAP') {
+                  return (
+                    <Stack key={rule.id ?? index} direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
+                      <Typography sx={{ fontWeight: 600, fontSize: 14 }}>{rule.ruleTypeLabel || 'Free (no cap)'}</Typography>
+                      <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{rule.description || 'No cap'}</Typography>
+                    </Stack>
+                  );
+                }
                 const limit = rule.limitPercentage != null ? Number(rule.limitPercentage) : null;
                 const name = rule.otherRuleType || rule.ruleTypeLabel || rule.ruleType;
                 return (

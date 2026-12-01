@@ -217,11 +217,16 @@ export function DonorDetailPage() {
             ]}
           />
           <FieldSection
-            title="Registration & identity"
+            title="Identity"
             fields={[
-              { label: 'Registration no.', value: donor.registrationNumber, mono: true },
               { label: donor.idType ? documentTypeName(donor.idType) || 'ID document' : 'ID document', value: donor.idNumber, mono: true },
-              { label: 'Passport ID', value: donor.passportNumber, mono: true, hideEmpty: !foreign },
+              // A passport given as the ID document is already shown above; an older separate one shows here.
+              {
+                label: 'Passport ID',
+                value: donor.passportNumber && donor.passportNumber !== donor.idNumber ? donor.passportNumber : null,
+                mono: true,
+                hideEmpty: true,
+              },
             ]}
           />
           <FieldSection

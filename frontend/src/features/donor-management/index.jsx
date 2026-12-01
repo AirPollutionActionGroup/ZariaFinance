@@ -35,6 +35,9 @@ import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlin
 import { MODULE_ID } from './constants.js';
 import { EmployeeListPage } from '../employee-list/pages/EmployeeListPage.jsx';
 import { EmployeeCreatePage } from '../employee-list/pages/EmployeeCreatePage.jsx';
+import { EmployeeImportPage } from '../employee-list/pages/EmployeeImportPage.jsx';
+import { TallyImportPage } from '../tally-import/pages/TallyImportPage.jsx';
+import SyncAltOutlinedIcon from '@mui/icons-material/SyncAltOutlined';
 import { EmployeeDetailPage } from '../employee-list/pages/EmployeeDetailPage.jsx';
 import { EmployeeEditPage } from '../employee-list/pages/EmployeeEditPage.jsx';
 import { EmployeeAllocationPage } from '../employee-allocation/pages/EmployeeAllocationPage.jsx';
@@ -119,6 +122,7 @@ export const donorManagementModule = {
     { label: 'Outflow Budget', path: '/outflow-budget', icon: TrendingDownOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Debit Notes', path: '/debit-notes', icon: ReceiptLongOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Credit Notes', path: '/credit-notes', icon: AssignmentReturnOutlinedIcon, section: 'FINANCE & PAYMENTS' },
+    { label: 'Tally Import', path: '/tally-import', icon: SyncAltOutlinedIcon, section: 'FINANCE & PAYMENTS' },
   ],
   routes: [
     { path: '/donors', element: <DonorsListPage /> },
@@ -149,6 +153,7 @@ export const donorManagementModule = {
     { path: '/role-directory/new', element: <RoleCreatePage /> },
     { path: '/employee-list', element: <EmployeeListPage /> },
     { path: '/employee-list/new', element: <EmployeeCreatePage /> },
+    { path: '/employee-list/import', element: <EmployeeImportPage /> },
     { path: '/employee-list/:id', element: <EmployeeDetailPage /> },
     { path: '/employee-list/:id/edit', element: <EmployeeEditPage /> },
     { path: '/employee-allocation', element: <EmployeeAllocationPage /> },
@@ -180,6 +185,7 @@ export const donorManagementModule = {
     { path: '/credit-notes/new', element: <CreditNoteCreatePage /> },
     { path: '/credit-notes/import', element: <CreditNoteImportPage /> },
     { path: '/credit-notes/:id', element: <CreditNoteDetailPage /> },
+    { path: '/tally-import', element: <TallyImportPage /> },
     { path: '/funding', element: <FundingListPage /> },
     { path: '/funding/new', element: <FundingFormPage mode="new" /> },
     { path: '/funding/:id', element: <FundingDetailPage /> },

@@ -9,6 +9,9 @@ export const employeeApi = {
   /** POST /api/v1/employees — body: CreateEmployeeRequest → EmployeeResponse (201). */
   create: (payload) => http.post('/v1/employees', payload),
 
+  /** POST /api/v1/employees/import — CSV rows; dryRun checks only → EmployeeImportResponse. */
+  importRows: (payload) => http.post('/v1/employees/import', payload),
+
   /** GET /api/v1/employees/{id} → EmployeeResponse. */
   getById: (id) => http.get(`/v1/employees/${id}`),
 

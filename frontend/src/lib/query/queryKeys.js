@@ -42,6 +42,14 @@ export const queryKeys = {
     all: () => ['userRequests'],
     detail: (id) => ['userRequests', 'detail', String(id)],
   },
+  tallyMappings: {
+    all: () => ['tallyMappings'],
+  },
+  geography: {
+    countries: () => ['geography', 'countries'],
+    states: (countryId) => ['geography', 'states', String(countryId)],
+    cities: (stateId) => ['geography', 'cities', String(stateId)],
+  },
   paymentModes: {
     all: () => ['paymentModes'],
     list: (search) => ['paymentModes', 'list', { search: search || '' }],

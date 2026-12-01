@@ -62,6 +62,11 @@ export const employeeService = {
     await employeeApi.updateStatus(id, status);
   },
 
+  /** CSV rows → per-row results; dryRun only checks. Rows stay text (see EmployeeImportRequest). */
+  async importEmployees(payload) {
+    return employeeApi.importRows(payload);
+  },
+
   async getEmployeeUpdateLogs(id) {
     return employeeApi.getUpdateLogs(id);
   },

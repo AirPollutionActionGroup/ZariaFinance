@@ -13,8 +13,8 @@ export const IMPORT_COLUMNS = [
     header: 'fund_source_domicile', field: 'fundSourceDomicile', required: true, hint: 'Domestic or Foreign — sets Book (LC / FC) and FCRA',
     options: ['Domestic', 'Foreign'],
   },
-  { header: 'id_type', field: 'idType', hint: 'Domestic: required, e.g. PAN Card, GST Number, Aadhaar Card' },
-  { header: 'id_number', field: 'idNumber', hint: 'Domestic: required — an ID number already on a donor is blocked' },
+  { header: 'id_type', field: 'idType', hint: 'Domestic: required, e.g. PAN Card, GST Number, Aadhaar Card. Foreign individual: Passport ID' },
+  { header: 'id_number', field: 'idNumber', hint: 'Domestic: required — an ID number already on a donor is blocked. Passport: up to 9 characters' },
   { header: 'email', field: 'email', required: true, hint: 'Donor’s main email' },
   { header: 'phone', field: 'phone', hint: '' },
   { header: 'website', field: 'website', hint: '' },
@@ -27,13 +27,14 @@ export const IMPORT_COLUMNS = [
   { header: 'state', field: 'state', hint: 'State name, e.g. Maharashtra' },
   { header: 'city', field: 'city', hint: 'City in that state, e.g. Mumbai' },
   { header: 'postal_code', field: 'postalCode', hint: '' },
-  { header: 'registration_number', field: 'registrationNumber', hint: 'Registration / incorporation no.' },
   { header: 'foreign_fund_source_type', field: 'foreignFundSourceType', hint: 'Foreign only, e.g. Foreign Foundation' },
   { header: 'foreign_country', field: 'foreignCountry', hint: 'Foreign only — the donor’s country' },
-  { header: 'passport_id', field: 'passportId', hint: 'Foreign individual: required (up to 9 characters)' },
 ];
 
-/** The template: one domestic company, one foreign foundation. */
+/** An older template's passport column — read, then given as id_type Passport ID / id_number. */
+const OLD_PASSPORT_COLUMN = { header: 'passport_id', field: 'passportId', hint: '' };
+
+/** The template: one domestic company, one foreign foundation, one foreign individual (passport as the ID). */
 export function templateCsv() {
   return csvImport.templateCsv(IMPORT_COLUMNS, [
     {
@@ -45,12 +46,30 @@ export function templateCsv() {
     {
       donorName: 'Clear Air Foundation', donorType: 'Foundation', fundSourceDomicile: 'Foreign', email: 'grants@clearair.example',
       website: 'clearair.example', contactName: 'Jo Smith', contactEmail: 'jo@clearair.example', address: '5 High Street, London',
-      country: 'United Kingdom', registrationNumber: 'UK-CH-889911', foreignFundSourceType: 'Foreign Foundation',
+      country: 'United Kingdom', foreignFundSourceType: 'Foreign Foundation',
       foreignCountry: 'United Kingdom',
+    },
+    {
+      donorName: 'Maria Lopez', donorType: 'Individual', fundSourceDomicile: 'Foreign', idType: 'Passport ID', idNumber: 'X1234567',
+      email: 'maria@example.org', contactName: 'Maria Lopez', contactEmail: 'maria@example.org', address: '10 Main Street, Austin',
+      country: 'United States', foreignCountry: 'United States',
     },
   ]);
 }
 
-export const readImportFile = (text) => csvImport.readImportFile(text, IMPORT_COLUMNS);
+/**
+ * CSV text → { rows, error }. A file from the older template may still have a
+ * passport_id column: a row with only that (no id_type / id_number) gets it as
+ * id_type Passport ID and id_number, the way the New Donor form takes a passport.
+ */
+export function readImportFile(text) {
+  const read = csvImport.readImportFile(text, [...IMPORT_COLUMNS, OLD_PASSPORT_COLUMN]);
+  return {
+    ...read,
+    rows: read.rows.map(({ passportId, ...row }) =>
+      passportId && !row.idType && !row.idNumber ? { ...row, idType: 'Passport ID', idNumber: passportId } : row,
+    ),
+  };
+}
 export const errorReportCsv = (results, sourceRows) => csvImport.errorReportCsv(IMPORT_COLUMNS, results, sourceRows);
 export const rowsToCsv = (rows) => csvImport.rowsToCsv(IMPORT_COLUMNS, rows);

@@ -1,5 +1,6 @@
 package com.ngo.finance.inflowbudget.service.impl;
 
+import com.ngo.finance.common.exception.DonorModuleException;
 import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.donor.entity.DonorTrancheCriterion;
 import com.ngo.finance.inflowbudget.dto.response.InflowBudgetLineResponse;
@@ -58,7 +59,9 @@ public class InflowBudgetServiceImpl implements InflowBudgetService {
                 .toList();
     }
 
+    /** Not found doesn't mark the caller's transaction rollback-only — the credit note import catches it. */
     @Override
+    @Transactional(readOnly = true, noRollbackFor = DonorModuleException.class)
     public InflowBudgetLineResponse getLineById(Long id) {
         DonorTrancheCriterion criterion = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Inflow budget line", id));
