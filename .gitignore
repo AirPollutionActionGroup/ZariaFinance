@@ -24,3 +24,6 @@ dist/
 # Logs and databases
 *.log
 postgres_data/
+
+# Real Tally exports kept locally to tune Tally Import — never commit them
+tally-samples/

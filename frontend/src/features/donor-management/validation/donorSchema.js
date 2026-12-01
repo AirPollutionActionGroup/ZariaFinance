@@ -21,7 +21,8 @@ const contactSchema = z.object({
  * donorType is now a manageable master (see Master Configuration / DonorTypeMaster)
  * fetched dynamically and submitted as its id; `donorTypeName` is a hidden,
  * form-only mirror of the selected donor type's name (kept in sync by
- * DonorForm) used only for the Individual + foreign passport check below.
+ * DonorForm). A foreign individual gives its Passport ID as its ID type / number
+ * (Master → Document types); the number is mirrored into `passportNumber`.
  */
 export const donorSchema = z.object({
   donorCode: z.string().trim().min(1, 'Donor code is required'),
@@ -81,17 +82,6 @@ export const donorSchema = z.object({
         path: ['idNumber'],
       });
     }
-  }
-  if (
-    (data.donorTypeName || '').toUpperCase() === 'INDIVIDUAL' &&
-    (data.fundSourceDomicile === 'FOREIGN' || data.fundSourceDomicile === 'Foreign') &&
-    (!data.passportNumber || data.passportNumber.trim() === '')
-  ) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: 'Passport ID is required',
-      path: ['passportNumber'],
-    });
   }
 });
 

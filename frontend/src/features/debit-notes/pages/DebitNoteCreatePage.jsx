@@ -627,7 +627,7 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
               onSeeAll={() => setSuggestOpen(true)}
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+          <Grid size={{ xs: 12, sm: 6 }}>
             <SearchableSelect
               label="Donor"
               options={donorOptions}
@@ -646,7 +646,7 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
               </Typography>
             ) : null}
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+          <Grid size={{ xs: 12, sm: 6 }}>
             <SearchableSelect
               label={form.donorId ? 'Fund profile *' : 'Fund profile'}
               options={fundOptions}
@@ -665,6 +665,8 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
               </Typography>
             ) : (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1, ...MONEY_SX }}>
+                {/* The fund's grant agreement comes with it (one per fund) — named here, not picked. */}
+                {form.fundId && !grantQuery.isPending ? `${assignedGrant ? `Grant ${assignedGrant.grantCode}` : 'No grant agreement yet'} · ` : ''}
                 {!grantBalance
                   ? 'Select a fund to see its available balance'
                   : inflowLinesQuery.isLoading
@@ -674,17 +676,6 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
                       : `Available: ${formatInrExact(grantBalance.available)}${thisNote ? ` → after this debit: ${formatInrExact(grantBalance.available - thisNote)}` : ''}`}
               </Typography>
             )}
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <TextField
-              fullWidth
-              label="Grant agreement"
-              value={assignedGrant ? assignedGrant.grantCode : form.fundId && !grantQuery.isPending ? 'No grant agreement yet' : ''}
-              disabled
-              placeholder="Inherited from the fund profile"
-              slotProps={{ inputLabel: { shrink: true } }}
-              helperText=" "
-            />
           </Grid>
           {grantBalance ? (
             <Grid size={12}>

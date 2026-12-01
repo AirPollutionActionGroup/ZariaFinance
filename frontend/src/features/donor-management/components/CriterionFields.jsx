@@ -61,12 +61,16 @@ export function CriterionFields({
         </Typography>
         <Typography
           id={`criterion-type-label-${path}`}
-          sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}
+          // Screen-reader-only label. Sizes are strings on purpose: in sx a bare 1 means 100%,
+          // which made this "hidden" label as wide as the page and scrolled the form sideways.
+          sx={{ position: 'absolute', width: '1px', height: '1px', m: '-1px', p: 0, border: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}
         >
           {`Criterion ${index + 1}`}
         </Typography>
 
-        <Box sx={{ flexGrow: 1, maxWidth: 340 }}>
+        {/* The select keeps a blank helper line for errors; hide it unless there is one,
+            so an untyped criterion is a single tidy row. */}
+        <Box sx={{ flexGrow: 1, maxWidth: 340, '& .MuiFormHelperText-root:not(.Mui-error)': { display: 'none' } }}>
           <RhfSelect
             name={`${path}.criterionType`}
             control={control}

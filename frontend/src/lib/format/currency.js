@@ -24,10 +24,14 @@ export function formatInr(value) {
   return `${sign}₹${abs.toLocaleString('en-IN')}`;
 }
 
-/** Full-precision INR for detail views and tooltips: ₹1,20,00,000. */
+/**
+ * Full-precision INR for detail views and tooltips: ₹1,20,00,000. Amounts with paise
+ * always show two decimals (₹65,635.50, never ₹65,635.5); whole rupees show none.
+ */
 export function formatInrExact(value) {
   if (value === null || value === undefined || value === '') return '—';
   const amount = Number(value);
   if (!Number.isFinite(amount)) return '—';
-  return `₹${amount.toLocaleString('en-IN')}`;
+  const paise = Math.round(amount * 100) % 100 !== 0;
+  return `₹${amount.toLocaleString('en-IN', paise ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`;
 }

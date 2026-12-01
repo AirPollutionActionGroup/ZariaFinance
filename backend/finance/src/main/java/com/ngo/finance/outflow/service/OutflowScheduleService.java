@@ -5,6 +5,7 @@ import com.ngo.finance.budget.entity.BudgetLine;
 import com.ngo.finance.budget.enums.BudgetStatus;
 import com.ngo.finance.budget.mapper.BudgetMapper;
 import com.ngo.finance.budget.repository.BudgetRepository;
+import com.ngo.finance.common.exception.DonorModuleException;
 import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.common.exception.ValidationException;
 import com.ngo.finance.outflow.dto.response.OutflowRowResponse;
@@ -104,7 +105,10 @@ public class OutflowScheduleService {
     /**
      * Finds the row a note is raised against. Unknown ids are 404s for the
      * outflow API; the note services catch the not-found and report a 400.
+     * A failed check doesn't mark the caller's transaction rollback-only: the
+     * imports catch it and report it on the row, then still commit.
      */
+    @Transactional(readOnly = true, noRollbackFor = DonorModuleException.class)
     public OutflowRow resolve(String rowId) {
         Matcher m = ROW_ID.matcher(rowId == null ? "" : rowId.trim());
         if (!m.matches()) {

@@ -55,3 +55,14 @@ export function useEmployeeUpdateLogs(id) {
     enabled: id != null,
   });
 }
+
+/** Check (dryRun) or import employees from CSV rows; a real import refreshes the employee list. */
+export function useImportEmployees() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => employeeService.importEmployees(payload),
+    onSuccess: (data) => {
+      if (!data?.dryRun) queryClient.invalidateQueries({ queryKey: queryKeys.employees.all() });
+    },
+  });
+}

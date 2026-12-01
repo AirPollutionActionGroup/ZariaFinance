@@ -29,7 +29,6 @@ const ID_FIELD = {
   passportid: { label: 'Passport ID', placeholder: 'e.g. A12345678 (9 chars)', maxLength: 9, upper: true },
   foreigntaxidentificationnumber: { label: 'Foreign Tax Identifier', placeholder: 'e.g. SSN / Tax ID', maxLength: 15 },
 };
-const isPassport = (type) => nameKey(type?.name).startsWith('passport');
 
 function idField(typeName) {
   if (ID_FIELD[nameKey(typeName)]) return ID_FIELD[nameKey(typeName)];
@@ -105,11 +104,11 @@ export function DonorForm({ mode, defaultValues, onSubmit, submitting, submitErr
     mode === 'edit' && values.idType === savedIdType && String(values.donorType) === String(defaultValues?.donorType);
   // An edited donor may keep its saved type as long as its domicile is unchanged.
   const keepsSavedType = (id) => id === savedIdType && fundSourceDomicile === defaultValues?.fundSourceDomicile;
-  const idTypeOptions = (excludePassport) => {
+  const idTypeOptions = () => {
     // Only types offered to this donor's fund source domicile (Master → Document types);
     // when the donor type requires documents, only those.
     const pool = requiredDocs.length ? requiredDocs : documentTypes;
-    const list = pool.filter((t) => (!excludePassport || !isPassport(t)) && documentTypeAppliesTo(t, fundSourceDomicile));
+    const list = pool.filter((t) => documentTypeAppliesTo(t, fundSourceDomicile));
     const options = list.map((t) => ({ value: String(t.id), label: t.name }));
     // An edited donor keeps its saved type even if that type was deactivated since.
     if (savedIdType && keepsSavedType(savedIdType) && !options.some((o) => o.value === savedIdType)) {
@@ -141,7 +140,6 @@ export function DonorForm({ mode, defaultValues, onSubmit, submitting, submitErr
 
   const selectedDonorType = donorTypes.find((dt) => String(dt.id) === String(donorTypeId));
   const donorTypeOptions = donorTypes.map((dt) => ({ value: dt.id, label: dt.name }));
-  const isIndividual = (selectedDonorType?.name || '').toUpperCase() === 'INDIVIDUAL';
   const isForeign = fundSourceDomicile === 'FOREIGN';
 
   // Fund Source Domicile is constrained by the selected donor type's allowed
@@ -160,8 +158,7 @@ export function DonorForm({ mode, defaultValues, onSubmit, submitting, submitErr
     }
   }, [isDomicileLocked, allowedDomiciles.join(','), setValue]);
 
-  // Mirror the selected donor type's name into a hidden field — donorSchema's
-  // Individual + foreign passport check needs the name, not the submitted id.
+  // Mirror the selected donor type's name into a hidden, form-only field (donorTypeName).
   useEffect(() => {
     setValue('donorTypeName', selectedDonorType?.name || '');
   }, [selectedDonorType?.name, setValue]);
@@ -291,7 +288,7 @@ export function DonorForm({ mode, defaultValues, onSubmit, submitting, submitErr
                       control={control}
                       label="ID type"
                       required
-                      options={idTypeOptions(false)}
+                      options={idTypeOptions()}
                       helperText={
                         requiredDocs.length
                           ? `Required for ${selectedDonorType?.name || 'this donor type'}: ${requiredNames}`
@@ -337,35 +334,12 @@ export function DonorForm({ mode, defaultValues, onSubmit, submitting, submitErr
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
-                  <RhfTextField
-                    name="registrationNumber"
-                    control={control}
-                    label="Registration/Incorporation Number"
-                  />
-                </Grid>
-                {isIndividual ? (
-                  <Grid size={{ xs: 12, sm: 6 }}>
-                    <RhfTextField
-                      name="passportNumber"
-                      control={control}
-                      label="Passport ID"
-                      required
-                      placeholder="e.g. A12345678"
-                      slotProps={{ htmlInput: { maxLength: 9, style: { textTransform: 'uppercase' } } }}
-                      onChange={(e) => {
-                        const clean = e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-                        setValue('passportNumber', clean, { shouldValidate: true });
-                      }}
-                    />
-                  </Grid>
-                ) : null}
-                <Grid size={{ xs: 12, sm: 6 }}>
                   <RhfSelect
                     name="idType"
                     control={control}
                     label="ID type"
                     required={requiredDocs.length > 0}
-                    options={idTypeOptions(true)}
+                    options={idTypeOptions()}
                     helperText={requiredDocs.length ? `Required for ${selectedDonorType?.name || 'this donor type'}: ${requiredNames}` : undefined}
                   />
                 </Grid>
@@ -374,6 +348,7 @@ export function DonorForm({ mode, defaultValues, onSubmit, submitting, submitErr
                     name="idNumber"
                     control={control}
                     label={currentIdField.label}
+                    required={requiredDocs.length > 0}
                     placeholder={currentIdField.placeholder}
                     slotProps={idSlotProps(currentIdField)}
                     onChange={onIdNumberChange}

@@ -48,6 +48,12 @@ public class FundingValidator {
     @Autowired
     private CreditNoteRepository creditNoteRepository;
 
+    @Autowired
+    private com.ngo.finance.masters.budgetcategory.repository.BudgetCategoryRepository budgetCategoryRepository;
+
+    @Autowired
+    private com.ngo.finance.financialYear.repository.FinancialYearRepository financialYearRepository;
+
     /**
      * @param existingGrant the agreement already on this record, or null (create,
      *                      or editing terms that have no agreement yet)
@@ -113,6 +119,7 @@ public class FundingValidator {
 
     private void validateTerms(CreateFundProfileRequest terms, DonorMaster donor, boolean creating,
             Map<String, String> errors) {
+        validateBudgetLineRefs(terms, errors);
         // Fund mode decides programme-tied and the class.
         if (terms.getFundMode() == FundMode.RESTRICTED) {
             if (!Boolean.TRUE.equals(terms.getProgrammeTied())) {
@@ -253,6 +260,32 @@ public class FundingValidator {
                 && !existingGrant.getAgreementDocumentPath().isBlank();
         if (!hasDocument && !hadDocument) {
             errors.put("agreement.agreementDocumentPath", "The signed agreement document is required");
+        }
+    }
+
+    /** Budget line rules must name budget categories and financial years that exist. */
+    private void validateBudgetLineRefs(CreateFundProfileRequest terms, Map<String, String> errors) {
+        if (terms.getUtilisationRules() == null) {
+            return;
+        }
+        for (int u = 0; u < terms.getUtilisationRules().size(); u++) {
+            var rule = terms.getUtilisationRules().get(u);
+            if (rule.getRuleType() != com.ngo.finance.donor.enums.RestrictionRuleType.BUDGET_LINE) {
+                continue;
+            }
+            String base = "terms.utilisationRules." + u + ".";
+            if (rule.getFinancialYearIds() != null
+                    && rule.getFinancialYearIds().stream().anyMatch(id -> id == null || !financialYearRepository.existsById(id))) {
+                errors.put(base + "financialYearIds", "Unknown financial year");
+            }
+            if (rule.getBudgetLines() != null) {
+                for (int i = 0; i < rule.getBudgetLines().size(); i++) {
+                    Long categoryId = rule.getBudgetLines().get(i).getBudgetCategoryId();
+                    if (categoryId != null && !budgetCategoryRepository.existsById(categoryId)) {
+                        errors.put(base + "budgetLines." + i + ".budgetCategoryId", "Unknown budget category");
+                    }
+                }
+            }
         }
     }
 }

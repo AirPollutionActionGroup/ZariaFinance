@@ -1,5 +1,6 @@
 package com.ngo.finance.masters.documenttype.service;
 
+import com.ngo.finance.common.exception.DonorModuleException;
 import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.common.exception.ValidationException;
 import com.ngo.finance.masters.documenttype.dto.DocumentTypeRequest;
@@ -125,8 +126,10 @@ public class DocumentTypeService {
      * Checks a donor's ID document against its donor type: when the donor type
      * has required document types (active, and offered to the donor's domicile),
      * the donor must give one of them. Errors are on the {@code documentTypeId} field.
+     * A failed check doesn't mark the caller's transaction rollback-only: the
+     * imports catch it and report it on the row, then still commit.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = DonorModuleException.class)
     public void requireForDonorType(Long donorTypeId, String donorTypeName, Long documentTypeId, FundSourceDomicile domicile) {
         if (donorTypeId == null) {
             return;

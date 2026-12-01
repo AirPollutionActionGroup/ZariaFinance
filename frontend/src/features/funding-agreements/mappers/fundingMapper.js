@@ -133,6 +133,7 @@ function formFieldFor(path, lumpSum) {
 
   const rest = path.slice('terms.'.length);
   if (rest === 'geographies' || rest.startsWith('geographies.')) return 'selectedGeographies';
+  if (rest.startsWith('utilisationRules.')) return rest; // e.g. utilisationRules.0.budgetLines.1.limits.fy3
 
   const rule = /^disbursementRules(?:\.\d+)?(?:\.(.+))?$/.exec(rest);
   if (!rule) return rest.includes('.') ? null : rest; // top-level term fields share their names

@@ -29,4 +29,12 @@ describe('formatInrExact', () => {
   it('uses Indian digit grouping', () => {
     expect(formatInrExact(12000000)).toBe('₹1,20,00,000');
   });
+
+  it('shows paise as two decimals, and none for whole rupees', () => {
+    expect(formatInrExact(65635.5)).toBe('₹65,635.50');
+    expect(formatInrExact('90014.4')).toBe('₹90,014.40');
+    expect(formatInrExact(46882.567)).toBe('₹46,882.57');
+    expect(formatInrExact(70000)).toBe('₹70,000');
+    expect(formatInrExact(70000.001)).toBe('₹70,000');
+  });
 });

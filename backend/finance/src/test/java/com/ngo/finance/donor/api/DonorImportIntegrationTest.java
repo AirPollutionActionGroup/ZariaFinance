@@ -93,6 +93,44 @@ public class DonorImportIntegrationTest {
         assertThat(errors(at(res, 2))).contains("Corporate CSR donors need GST Number (test)");
     }
 
+    private static Row.RowBuilder foreignIndividual(int n, String name) {
+        return Row.builder().rowNumber(n).donorName(name).donorType("Individual").fundSourceDomicile("Foreign")
+                .email("p" + n + "@person.test").contactName(name).contactEmail("p" + n + "@person.test").address("1 Main St")
+                .foreignCountry("United States");
+    }
+
+    /** A passport is given as id_type / id_number (as on the New Donor form); its number is saved as the passport too. */
+    @Test
+    void testPassportIsGivenAsTheIdType() throws Exception {
+        var passport = com.ngo.finance.masters.documenttype.entity.DocumentTypeMaster.builder().name("Passport (test)").build();
+        passport.getAllowedFundSourceDomiciles().add(FundSourceDomicile.FOREIGN);
+        passport.getRequiredForDonorTypeIds().add(donorTypeMasterRepository.searchByName("Individual").get(0).getId());
+        documentTypeRepository.saveAndFlush(passport);
+
+        JsonNode res = send(true, null,
+                foreignIndividual(2, "Imp Passport Ok").idType("Passport (test)").idNumber("z1234567").build(),
+                foreignIndividual(3, "Imp Passport None").build(),
+                foreignIndividual(4, "Imp Passport Long").idType("Passport (test)").idNumber("A123456789").build());
+        assertThat(at(res, 2).path("status").asText()).as(errors(at(res, 2))).isEqualTo("READY");
+        assertThat(at(res, 2).path("idDocument").asText()).isEqualTo("Passport (test) Z1234567");
+        assertThat(errors(at(res, 3))).contains("Individual donors need Passport (test)");
+        assertThat(errors(at(res, 3))).doesNotContain("passport_id");
+        assertThat(errors(at(res, 4))).contains("Passport (test) must be at most 9 characters");
+
+        JsonNode saved = send(false, null, foreignIndividual(2, "Imp Passport Ok").idType("Passport (test)").idNumber("z1234567").build());
+        DonorMaster donor = donorRepository.findById(at(saved, 2).path("donorId").asLong()).orElseThrow();
+        assertThat(donor.getPassportId()).isEqualTo("Z1234567");
+        assertThat(donor.getDocumentNumber()).isEqualTo("Z1234567");
+    }
+
+    /** An older file's passport_id column (no id_type / id_number) still works: read as the Passport ID document. */
+    @Test
+    void testOldPassportColumnIsReadAsThePassportIdType() throws Exception {
+        JsonNode res = send(true, null, foreignIndividual(2, "Imp Old Passport").passportId("y7654321").build());
+        assertThat(at(res, 2).path("status").asText()).as(errors(at(res, 2))).isEqualTo("READY");
+        assertThat(at(res, 2).path("idDocument").asText()).startsWith("Passport").endsWith("Y7654321");
+    }
+
     @Test
     void testDryRunResolvesRowsAndGivesCodesInOrder() throws Exception {
         long before = donorRepository.count();
@@ -143,6 +181,7 @@ public class DonorImportIntegrationTest {
                 domestic(4, "C", "IMPX00003A").email("not-an-email").build(),
                 domestic(5, "D", "IMPX00004A").state("Atlantis").build(),
                 Row.builder().rowNumber(6).donorName("E").donorType("Individual").fundSourceDomicile("Foreign")
+                        .idType("PAN Card").idNumber("IMPX00009A")
                         .email("e@x.test").contactName("E").contactEmail("e@x.test").address("x").build(),
                 domestic(7, "F", "impold999z").build(),
                 domestic(8, "G", "IMPX00005A").build(),
@@ -154,7 +193,7 @@ public class DonorImportIntegrationTest {
         assertThat(errors(at(res, 3))).contains("id_type is required for a domestic donor");
         assertThat(errors(at(res, 4))).contains("isn't a valid email");
         assertThat(errors(at(res, 5))).contains("state \\\"Atlantis\\\" is not a state of India");
-        assertThat(errors(at(res, 6))).contains("passport_id is required for a foreign individual");
+        assertThat(errors(at(res, 6))).contains("PAN Card is not used for foreign donors");
         assertThat(errors(at(res, 7))).contains("PAN Card IMPOLD999Z is already on donor DN-IMP-OLD");
         assertThat(at(res, 8).path("status").asText()).isEqualTo("READY");
         assertThat(errors(at(res, 9))).contains("is also on row 8 of this file");

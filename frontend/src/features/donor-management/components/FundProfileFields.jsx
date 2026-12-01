@@ -21,6 +21,10 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
+import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
+import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
+import PieChartOutlineOutlinedIcon from '@mui/icons-material/PieChartOutlineOutlined';
 import { Controller, useFieldArray, useWatch } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import { GeographyMultiSelect, RhfSelect, RhfTextField } from '../../../shared/components/index.js';
@@ -32,7 +36,6 @@ import { CriterionFields } from './CriterionFields.jsx';
 import { UtilisationRuleRow } from './UtilisationRuleRow.jsx';
 import { emptyCriterion } from '../mappers/disbursementMapper.js';
 import { useRoleDesignations } from '../hooks/useRoleDesignations.js';
-import { formatInrExact } from '../../../lib/format/currency.js';
 import { ForeignContributionFields, formatForeign, inrFromForeign } from './ForeignContributionFields.jsx';
 
 const FUND_MODE_OPTIONS = [
@@ -95,6 +98,62 @@ function RhfSwitch({ name, control, label, onChangeExtra, disabled = false, titl
  * Wraps one field section: its own Card by default, or — when the parent
  * already supplies the card (`bare`) — a padded block separated by a rule.
  */
+/**
+ * One header style for every Terms section: icon badge, title and a one-line hint.
+ * Optional sections pass onToggle and open/close by clicking anywhere on the header.
+ */
+function SectionHeader({ icon: Icon, title, hint, error = false, open, onToggle, headingProps, hintSx, children }) {
+  const toggleProps = onToggle
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-expanded': Boolean(open),
+        onClick: onToggle,
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onToggle();
+          }
+        },
+      }
+    : {};
+  return (
+    <Stack
+      direction="row"
+      spacing={1.5}
+      sx={{ alignItems: 'center', cursor: onToggle ? 'pointer' : 'default', borderRadius: 1.5, outlineOffset: 4 }}
+      {...toggleProps}
+    >
+      <Box
+        sx={{
+          width: 36,
+          height: 36,
+          flexShrink: 0,
+          borderRadius: 1.5,
+          display: 'grid',
+          placeItems: 'center',
+          border: '1px solid',
+          borderColor: error ? 'var(--err)' : 'var(--line)',
+          bgcolor: error ? 'var(--err-bg)' : 'var(--card2)',
+          color: error ? 'var(--err)' : 'text.secondary',
+        }}
+      >
+        <Icon sx={{ fontSize: 19 }} />
+      </Box>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography {...headingProps} sx={{ ...(headingProps.sx || {}), ...(error ? { color: 'error.main' } : null) }}>
+          {title}
+        </Typography>
+        <Typography sx={{ ...hintSx, mt: 0 }}>{hint}</Typography>
+      </Box>
+      {children}
+      {onToggle ? (
+        open ? <KeyboardArrowUpIcon sx={{ color: 'text.secondary' }} /> : <KeyboardArrowDownIcon sx={{ color: 'text.secondary' }} />
+      ) : null}
+    </Stack>
+  );
+}
+
 function SectionShell({ bare, first = false, children }) {
   if (bare) {
     return (
@@ -173,8 +232,6 @@ export function FundProfileFields({
   setValue,
   errors,
   bookValue,
-  disbursementOpen,
-  onDisbursementOpenChange,
   bare = false,
   foreignBook = false,
 }) {
@@ -394,10 +451,17 @@ export function FundProfileFields({
     <>
       {/* Behaviour */}
       <SectionShell bare={bare} first>
-          <Typography {...headingProps}>Behaviour</Typography>
-          <Typography sx={{ ...hintSx, mb: 2 }}>Restriction class, reporting, and how strictly spending is tied.</Typography>
+          <Box sx={{ mb: 2.5 }}>
+            <SectionHeader
+              icon={TuneOutlinedIcon}
+              title="Behaviour"
+              hint="Restriction class, reporting, and how strictly spending is tied."
+              headingProps={headingProps}
+              hintSx={hintSx}
+            />
+          </Box>
           <Grid container spacing={2}>
-            <Grid size={{ xs: 12, sm: 6, md: showBook ? 3 : 4 }}>
+            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
               <RhfSelect
                 name="fundMode"
                 control={control}
@@ -407,7 +471,7 @@ export function FundProfileFields({
                 onChange={(e) => changeFundMode(e.target.value)}
               />
             </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: showBook ? 3 : 4 }}>
+            <Grid size={{ xs: 12, sm: 6, md: showBook ? 3 : 5 }}>
               <RhfSelect
                 name="fundClass"
                 control={control}
@@ -415,6 +479,11 @@ export function FundProfileFields({
                 options={classOptions}
                 required
                 disabled={isRestricted}
+                sx={{
+                  '& .MuiInputBase-root.Mui-disabled': { bgcolor: 'var(--card2)' },
+                  '& .MuiInputBase-input.Mui-disabled': { WebkitTextFillColor: 'inherit', color: 'text.primary' },
+                  '& .Mui-disabled .MuiSelect-icon': { display: 'none' },
+                }}
                 helperText={
                   isRestricted
                     ? 'Restricted funds are always Class A'
@@ -546,109 +615,18 @@ export function FundProfileFields({
           </Grid>
       </SectionShell>
 
-      {/* Geographies */}
-      <SectionShell bare={bare}>
-          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1, cursor: 'pointer' }} onClick={() => setGeographiesOpen((prev) => !prev)}>
-            <Box>
-              <Typography {...headingProps}>Geographies</Typography>
-              <Typography sx={hintSx}>{geographySubtitle}</Typography>
-            </Box>
-            <IconButton size="small" onClick={(e) => { e.stopPropagation(); setGeographiesOpen((prev) => !prev); }}>
-              {geographiesOpen ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
-            </IconButton>
-          </Stack>
-          <Collapse in={geographiesOpen}>
-            <Divider sx={{ my: 2 }} />
-            <Box sx={{ mt: 1 }}>
-              <GeographyMultiSelect
-                name="selectedGeographies"
-                control={control}
-                label="Geography name"
-                allowedStateIds={allowedStateIds}
-                helperText={
-                  geographySource
-                    ? `Showing only the ${allowedStateIds.length === 1 ? 'state' : `${allowedStateIds.length} states`} of ${geographySource.type === 'Project' ? 'project' : 'programme'} “${geographySource.programmeName}”`
-                    : "Select Indian states / UTs, or select All (defaults to 'No geographies — spendable anywhere' if left blank)"
-                }
-              />
-              {specificStates.length ? (
-                <Box sx={{ mt: 2 }}>
-                  <CityMultiSelect
-                    control={control}
-                    setValue={setValue}
-                    stateIds={specificStates}
-                    stateNameById={stateNameById}
-                  />
-                </Box>
-              ) : null}
-            </Box>
-          </Collapse>
-      </SectionShell>
-
-      {/* Utilisation rules */}
-      <SectionShell bare={bare}>
-          <Stack
-            direction="row"
-            sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1, cursor: 'pointer' }}
-            onClick={handleToggleUtilisationRules}
-          >
-            <Box>
-              <Typography {...headingProps}>Utilisation Rules</Typography>
-              <Typography sx={hintSx}>
-                {utilisationRules.fields.length
-                  ? `${utilisationRules.fields.length} limit${utilisationRules.fields.length === 1 ? '' : 's'} on cost categories`
-                  : 'Optional limits, such as a cap on admin overhead'}
-              </Typography>
-            </Box>
-            <IconButton
-              size="small"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleToggleUtilisationRules();
-              }}
-            >
-              {utilisationRulesOpen ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
-            </IconButton>
-          </Stack>
-          <Collapse in={utilisationRulesOpen}>
-            <Divider sx={{ my: 2 }} />
-            <Stack spacing={2}>
-              {utilisationRules.fields.map((f, i) => (
-                <Box key={f.id}>
-                  {i > 0 ? <Divider sx={{ mb: 2 }} /> : null}
-                  <UtilisationRuleRow
-                    control={control}
-                    path={`utilisationRules.${i}`}
-                    index={i}
-                    onRemove={() => utilisationRules.remove(i)}
-                  />
-                </Box>
-              ))}
-            </Stack>
-            <Button size="small" startIcon={<AddIcon />} onClick={() => utilisationRules.append({ ruleType: 'ADMIN_OVERHEAD_COST', limitPercentage: '', description: '' })} sx={{ mt: 2 }}>
-              Add rule
-            </Button>
-          </Collapse>
-      </SectionShell>
-
       {/* Disbursement Schedule */}
       <SectionShell bare={bare}>
-          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1, cursor: 'pointer' }} onClick={() => onDisbursementOpenChange(!disbursementOpen)}>
-            <Box>
-              <Typography {...headingProps} sx={{ ...headingProps.sx, ...(hasDisbursementError ? { color: 'error.main' } : null) }}>
-                Disbursement Schedule {hasDisbursementError ? '— required' : ''}
-              </Typography>
-              <Typography sx={hintSx}>
-                Set how this grant is released. Choose a single payment or a series of tranches, then attach the conditions that must be met before each release.
-              </Typography>
-            </Box>
-            <IconButton size="small" onClick={(e) => { e.stopPropagation(); onDisbursementOpenChange(!disbursementOpen); }}>
-              {disbursementOpen ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
-            </IconButton>
-          </Stack>
+          <SectionHeader
+            icon={PaymentsOutlinedIcon}
+            title={hasDisbursementError ? 'Disbursement Schedule — required' : 'Disbursement Schedule'}
+            hint="How much the donor commits and when it arrives."
+            error={hasDisbursementError}
+            headingProps={headingProps}
+            hintSx={hintSx}
+          />
 
-          <Collapse in={disbursementOpen}>
-            <Divider sx={{ my: 2.5 }} />
+          <Box sx={{ mt: 2.5 }}>
 
             {/* 1 · How it is released */}
             <Grid container spacing={3} sx={{ alignItems: 'flex-start', mb: 2.5 }}>
@@ -740,12 +718,12 @@ export function FundProfileFields({
                               fontSize: 13,
                               borderRadius: 2,
                               cursor: 'pointer',
-                              bgcolor: selected ? '#F2E041' : 'background.paper',
-                              color: selected ? '#181818' : 'text.primary',
+                              bgcolor: selected ? (isDarkMode ? '#fff' : '#181818') : 'background.paper',
+                              color: selected ? (isDarkMode ? '#181818' : '#fff') : 'text.primary',
                               border: '1px solid',
-                              borderColor: selected ? '#F2E041' : 'divider',
+                              borderColor: selected ? (isDarkMode ? '#fff' : '#181818') : 'divider',
                               '&:hover': {
-                                bgcolor: selected ? '#ecd730' : 'action.hover',
+                                bgcolor: selected ? (isDarkMode ? '#e8e8e8' : '#2e2e2e') : 'action.hover',
                               },
                             }}
                           />
@@ -770,10 +748,15 @@ export function FundProfileFields({
                   control={control}
                   render={({ field, fieldState }) => (
                     <TextField
-                      type="number"
+                      // Calculated (FC book): read-only text, so it can show Indian grouping.
+                      type={derivedInr != null ? 'text' : 'number'}
                       label={foreignBook ? 'Total amount committed (INR)' : 'Total amount committed'}
                       required
-                      value={field.value ?? ''}
+                      value={
+                        derivedInr != null && field.value !== '' && field.value != null
+                          ? Number(field.value).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+                          : (field.value ?? '')
+                      }
                       onChange={(e) => field.onChange(e.target.value)}
                       placeholder="1,00,00,000"
                       fullWidth
@@ -781,7 +764,7 @@ export function FundProfileFields({
                       helperText={
                         fieldState.error?.message ||
                         (derivedInr != null
-                          ? `= ${fcCurrency} ${Number(fcAmount).toLocaleString('en-IN')} × ₹${fcRate} · ${formatInrExact(derivedInr)}`
+                          ? `${fcCurrency} ${Number(fcAmount).toLocaleString('en-IN')} × ₹${fcRate} (FX rate)`
                           : foreignBook
                             ? 'Calculated from the foreign amount and FX rate above.'
                             : disbursementType === 'LUMP_SUM'
@@ -840,7 +823,7 @@ export function FundProfileFields({
 
             {/* 3b · Lump sum: release criteria (required) */}
             {disbursementType === 'LUMP_SUM' ? (
-              <Box sx={{ mt: 1 }}>
+              <Box sx={{ mt: 3 }}>
                 <Typography
                   variant="caption"
                   sx={{ textTransform: 'uppercase', letterSpacing: '0.08em', color: 'text.secondary', fontWeight: 700, display: 'block' }}
@@ -963,6 +946,94 @@ export function FundProfileFields({
                 )}
               </Box>
             )}
+          </Box>
+      </SectionShell>
+
+      {/* Geographies */}
+      <SectionShell bare={bare}>
+          <SectionHeader
+            icon={PlaceOutlinedIcon}
+            title="Geographies"
+            hint={geographySubtitle}
+            open={geographiesOpen}
+            onToggle={() => setGeographiesOpen((prev) => !prev)}
+            headingProps={headingProps}
+            hintSx={hintSx}
+          />
+          <Collapse in={geographiesOpen}>
+            <Divider sx={{ my: 2 }} />
+            <Box sx={{ mt: 1 }}>
+              <GeographyMultiSelect
+                name="selectedGeographies"
+                control={control}
+                label="Geography name"
+                allowedStateIds={allowedStateIds}
+                helperText={
+                  geographySource
+                    ? `Showing only the ${allowedStateIds.length === 1 ? 'state' : `${allowedStateIds.length} states`} of ${geographySource.type === 'Project' ? 'project' : 'programme'} “${geographySource.programmeName}”`
+                    : "Select Indian states / UTs, or select All (defaults to 'No geographies — spendable anywhere' if left blank)"
+                }
+              />
+              {specificStates.length ? (
+                <Box sx={{ mt: 2 }}>
+                  <CityMultiSelect
+                    control={control}
+                    setValue={setValue}
+                    stateIds={specificStates}
+                    stateNameById={stateNameById}
+                  />
+                </Box>
+              ) : null}
+            </Box>
+          </Collapse>
+      </SectionShell>
+
+      {/* Utilisation rules */}
+      <SectionShell bare={bare}>
+          <SectionHeader
+            icon={PieChartOutlineOutlinedIcon}
+            title="Utilisation Rules"
+            hint={
+              utilisationRules.fields.length
+                ? `${utilisationRules.fields.length} limit${utilisationRules.fields.length === 1 ? '' : 's'} on how the money is spent`
+                : 'Optional limits, such as a cap on admin overhead'
+            }
+            open={utilisationRulesOpen}
+            onToggle={handleToggleUtilisationRules}
+            headingProps={headingProps}
+            hintSx={hintSx}
+          />
+          <Collapse in={utilisationRulesOpen}>
+            <Divider sx={{ my: 2 }} />
+            {utilisationRules.fields.length ? (
+              <Stack spacing={1.5}>
+                {utilisationRules.fields.map((f, i) => (
+                  <UtilisationRuleRow
+                    key={f.id}
+                    control={control}
+                    path={`utilisationRules.${i}`}
+                    index={i}
+                    onRemove={() => utilisationRules.remove(i)}
+                  />
+                ))}
+              </Stack>
+            ) : (
+              <Box sx={{ border: '1px dashed var(--line2)', borderRadius: 2, px: 2, py: 2.5, textAlign: 'center' }}>
+                <Typography sx={{ fontWeight: 600, fontSize: 14 }}>No spending limits</Typography>
+                <Typography sx={{ ...hintSx, mt: 0.5 }}>
+                  The fund can be spent on any cost. Add a rule to cap admin overhead or a budget line.
+                </Typography>
+              </Box>
+            )}
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<AddIcon />}
+              onClick={() => utilisationRules.append({ ruleType: 'ADMIN_OVERHEAD_COST', limitPercentage: '', description: '' })}
+              sx={{ mt: 1.5 }}
+            >
+              Add rule
+            </Button>
           </Collapse>
       </SectionShell>
     </>

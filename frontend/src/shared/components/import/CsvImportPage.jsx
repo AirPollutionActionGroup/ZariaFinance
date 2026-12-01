@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   Alert,
   Box,
@@ -35,6 +35,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../core/auth/index.js';
 import { PageHeader } from '../PageHeader.jsx';
+import { SuggestField } from '../form/SuggestField.jsx';
 import { downloadCsv } from '../../../lib/export/csv.js';
 import { formatInrExact } from '../../../lib/format/currency.js';
 import { formatDate } from '../../../lib/format/date.js';
@@ -65,6 +66,9 @@ const resolve = (v, draft) => (typeof v === 'function' ? v(draft) : v);
  * @property {Function} [renderAmountExtra(row)] a second line under the amount
  * @property {{header: string, render: Function}} [firstColumn] replaces the "Date · book" column
  * @property {Function} [createdLink(row)] → { label, path } of what an imported row created (default: the note code)
+ * @property {Function} [useEditorOptions(draft)] a hook → { [field]: { options: [{ value, label? }], loading?, hint?, error? } }:
+ *                                       those fields become pick-or-type lists in the row editor
+ * @property {Object} [editorClears]     { field: [dependent fields] } emptied when the field changes
  */
 
 /** Default: the note code, opening `${listPath}/${code}`. */
@@ -90,10 +94,30 @@ function StepCard({ number, title, description, children }) {
   );
 }
 
-/** The template's columns as a small form, to fix one row on the page. Values stay text, as in the file. */
+const noEditorOptions = () => ({});
+
+/**
+ * The template's columns as a small form, to fix one row on the page. Values stay text, as in the file.
+ * Fields the spec's useEditorOptions(draft) returns options for are typed or picked from that list
+ * (masters); spec.editorClears empties dependent fields when one changes (country → state, city).
+ */
 function RowEditor({ spec, row, saving, onSave, onCancel }) {
   const [draft, setDraft] = useState(row);
-  const set = (field) => (e) => setDraft((d) => ({ ...d, [field]: e.target.value === '' ? null : e.target.value }));
+  const setValue = (field, raw) =>
+    setDraft((d) => {
+      const value = raw === '' ? null : raw;
+      if ((d[field] ?? null) === value) return d;
+      const next = { ...d, [field]: value };
+      // Only a real change (not case or spacing) empties the fields that hang off this one.
+      const norm = (v) => String(v ?? '').trim().toLowerCase();
+      if (norm(d[field]) !== norm(value)) {
+        for (const dependent of spec.editorClears?.[field] || []) next[dependent] = null;
+      }
+      return next;
+    });
+  const set = (field) => (e) => setValue(field, e.target.value);
+  const useEditorOptions = spec.useEditorOptions || noEditorOptions;
+  const suggestions = useEditorOptions(draft);
   const byField = Object.fromEntries(spec.columns.map((c) => [c.field, c]));
   return (
     <Box
@@ -113,6 +137,23 @@ function RowEditor({ spec, row, saving, onSave, onCancel }) {
           .map((item) => {
             const c = byField[item.field];
             const options = c.options;
+            const suggest = suggestions[c.field];
+            if (suggest) {
+              return (
+                <Grid key={c.field} size={{ xs: item.xs ?? 6, md: resolve(item.md, draft) }}>
+                  <SuggestField
+                    label={c.header}
+                    required={c.required}
+                    value={draft[c.field] ?? ''}
+                    onChange={(v) => setValue(c.field, v)}
+                    options={suggest.options}
+                    loading={suggest.loading}
+                    error={Boolean(suggest.error)}
+                    helperText={suggest.error || suggest.hint || c.hint}
+                  />
+                </Grid>
+              );
+            }
             return (
               <Grid key={c.field} size={{ xs: item.xs ?? 6, md: resolve(item.md, draft) }}>
                 <TextField
@@ -289,9 +330,13 @@ function RowsTable({ spec, rows, selectable, selected, onToggle, onOpenNote, edi
  * (every row is checked, nothing saved; rows can be fixed on the page and are
  * checked again), then import the ticked rows and see what was created.
  *
- * @param {{ spec: ImportSpec, importNotes: import('@tanstack/react-query').UseMutationResult }} props
+ * `initialRows` ({ fileName, rows }) starts with rows already made — e.g. by
+ * Tally Import — and checks them straight away, as if that file was uploaded.
+ *
+ * @param {{ spec: ImportSpec, importNotes: import('@tanstack/react-query').UseMutationResult,
+ *           initialRows?: { fileName: string, rows: Array } }} props
  */
-export function CsvImportPage({ spec, importNotes }) {
+export function CsvImportPage({ spec, importNotes, initialRows }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { noun, nounPlural } = spec;
@@ -338,7 +383,13 @@ export function CsvImportPage({ spec, importNotes }) {
       setFileError(error);
       return;
     }
-    setFileName(file.name);
+    await checkRows(rows, file.name);
+  };
+
+  /** Check rows (from a file, or handed over by Tally Import) without saving, and show the preview. */
+  const checkRows = async (rows, name) => {
+    setFileError(null);
+    setFileName(name);
     setSourceRows(rows);
     try {
       const res = await importNotes.mutateAsync({ dryRun: true, actor: user?.name || 'You', rows });
@@ -349,6 +400,16 @@ export function CsvImportPage({ spec, importNotes }) {
       setFileError(err.message || 'Could not check the file.');
     }
   };
+
+  // Rows handed over (Tally Import) are checked once the page has mounted for good: started
+  // straight from the effect, StrictMode's unmount / remount detaches the mutation observer and
+  // the page would wait on it for ever. The timer is cleared by that unmount, so it runs once.
+  useEffect(() => {
+    if (!initialRows?.rows?.length) return undefined;
+    const timer = setTimeout(() => checkRows(initialRows.rows, initialRows.fileName), 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run for each new hand-over only
+  }, [initialRows]);
 
   /**
    * Save one corrected row and check the whole file again (duplicates and

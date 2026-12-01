@@ -84,6 +84,17 @@ public final class FundingSnapshot {
         if (t.getUtilisationRules() != null) {
             for (var r : t.getUtilisationRules()) {
                 String type = firstNonBlank(r.getOtherRuleType(), r.getRuleTypeLabel(), r.getRuleType());
+                if (r.getBudgetLines() != null && !r.getBudgetLines().isEmpty()) {
+                    // One entry per line: "Budget line · Personnel" → "FY 2025-26 50%, FY 2026-27 40%".
+                    for (var line : r.getBudgetLines()) {
+                        String name = type + " · " + line.getBudgetCategoryName();
+                        String limits = line.getLimits() == null ? null : line.getLimits().stream()
+                                .map(l -> l.getFinancialYearCode() + " " + plain(l.getLimitPercentage()) + "%")
+                                .collect(Collectors.joining(", "));
+                        put("rule." + name, "Utilisation rules", name, joinNonBlank(" — ", limits, r.getDescription()));
+                    }
+                    continue;
+                }
                 String value = joinNonBlank(" — ",
                         r.getLimitPercentage() != null ? plain(r.getLimitPercentage()) + "%" : null, r.getDescription());
                 put("rule." + type, "Utilisation rules", type, value);
