@@ -93,7 +93,9 @@ public class SecurityConfig {
                                                 "/api/v1/employee-allocations",
                                                 "/api/v1/employee-allocations/**",
                                                 "/api/v1/inflow-budget",
-                                                "/api/v1/inflow-budget/**"))
+                                                "/api/v1/inflow-budget/**",
+                                                "/api/v1/tally-mappings",
+                                                "/api/v1/tally-mappings/**"))
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                                                 .requestMatchers(
@@ -165,6 +167,8 @@ public class SecurityConfig {
                                                                 "/api/v1/employee-allocations/**",
                                                                 "/api/v1/inflow-budget",
                                                                 "/api/v1/inflow-budget/**",
+                                                                "/api/v1/tally-mappings",
+                                                                "/api/v1/tally-mappings/**",
                                                                 "/swagger-ui.html",
                                                                 "/swagger-ui/**",
                                                                 "/api-docs/**",

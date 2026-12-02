@@ -74,6 +74,39 @@ public class FundProfileResponse {
         private String otherRuleType;
         private BigDecimal limitPercentage;
         private String description;
+        /** BUDGET_LINE only: the years the limits are set for, oldest first. */
+        private List<YearRef> financialYears;
+        /** BUDGET_LINE only: each budget line with its % per year. */
+        private List<BudgetLineItem> budgetLines;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class YearRef {
+        private Long id;
+        private String code;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class BudgetLineItem {
+        private Long budgetCategoryId;
+        private String budgetCategoryName;
+        private List<YearLimitItem> limits;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class YearLimitItem {
+        private Long financialYearId;
+        private String financialYearCode;
+        private BigDecimal limitPercentage;
     }
 
     @Data

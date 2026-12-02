@@ -59,7 +59,7 @@ function DetailsPanel({ profile, grant, donor, rule }) {
           { label: 'Class', value: profile.fundClassLabel },
           { label: 'Programme', value: programme, emptyText: 'Not tied to a programme' },
           { label: 'Reporting', value: profile.reportingFrequencyLabel || profile.reportingFrequency },
-          { label: 'Overhead cap', value: profile.overheadLimitPercent != null ? `${Number(profile.overheadLimitPercent)}%` : null, emptyText: 'No cap' },
+          { label: 'Overhead cap', value: overheadCapOf(profile), emptyText: 'No cap' },
           { label: 'Onboarding', value: profile.onboardingComplete ? 'Complete' : 'Not complete' },
           { label: 'Purpose', value: profile.purpose, wide: true, emptyText: 'No purpose written' },
         ]}
@@ -181,10 +181,11 @@ function RecentChanges({ historyQuery, onShowHistory }) {
       ) : (
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {entries.map((e, i) => {
-            const fields = e.changes.map((c) => c.field);
+            // Same summary as the History tab: "2 changes · Utilisation rules".
+            const sections = [...new Set(e.changes.map((c) => c.section || 'Other'))];
             const what =
               e.action === 'UPDATED'
-                ? `${fields.slice(0, 2).join(', ')}${fields.length > 2 ? ` +${fields.length - 2} more` : ''}`
+                ? `${e.changes.length} ${e.changes.length === 1 ? 'change' : 'changes'} · ${sections.join(', ')}`
                 : e.changes[0]?.to && e.changes[0].to !== e.actionLabel
                   ? e.changes[0].to
                   : null;
@@ -208,6 +209,12 @@ function RecentChanges({ historyQuery, onShowHistory }) {
       )}
     </Panel>
   );
+}
+
+/** The Admin / Overhead utilisation rule's limit, e.g. "80%"; null when there is none. */
+function overheadCapOf(profile) {
+  const rule = (profile.utilisationRules || []).find((r) => r.ruleType === 'ADMIN_OVERHEAD_COST' && r.limitPercentage != null);
+  return rule ? `${Number(rule.limitPercentage)}%` : null;
 }
 
 export function FundingOverview({ profile, grant, donor, receivedByTranche, historyQuery, onShowHistory }) {

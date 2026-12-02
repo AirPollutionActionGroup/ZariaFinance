@@ -1,6 +1,6 @@
 /**
  * Right-hand rail of the funding form on wide screens: jump links to the
- * three steps with their state, a live summary of what will be saved, the
+ * form steps with their state, a live summary of what will be saved, the
  * optional reason for the change (when editing) and the Save / Cancel buttons
  * — always in view while scrolling the long form.
  */

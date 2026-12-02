@@ -85,7 +85,8 @@ export const FUND_SOURCE_DOMICILE_TONE = Object.freeze({
 
 export const UTILISATION_RULE_TYPES = [
   { value: 'ADMIN_OVERHEAD_COST', label: 'Admin / Overhead Cost', requiresLimit: true },
-  { value: 'NOT_APPLICABLE', label: 'Not applicable', requiresLimit: false },
+  { value: 'BUDGET_LINE', label: 'Budget Line', requiresLimit: true },
+  { value: 'FREE_NO_CAP', label: 'Free (no cap)', requiresLimit: false },
   { value: 'OTHER_CUSTOM', label: 'Other (Custom rule)', requiresLimit: true },
 ];
 

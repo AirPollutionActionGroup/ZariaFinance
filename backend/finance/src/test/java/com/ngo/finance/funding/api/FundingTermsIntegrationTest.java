@@ -558,4 +558,211 @@ public class FundingTermsIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors['terms.geographies']").exists());
     }
+
+    // ---- Utilisation rules: Budget line (per-year limits) and Free (no cap)
+
+    @Autowired
+    private com.ngo.finance.masters.budgetcategory.repository.BudgetCategoryRepository budgetCategoryRepository;
+
+    @Autowired
+    private com.ngo.finance.financialYear.repository.FinancialYearRepository financialYearRepository;
+
+    private Long testCategory(String name) {
+        return budgetCategoryRepository.save(com.ngo.finance.masters.budgetcategory.entity.BudgetCategory.builder()
+                .name(name).status(true).build()).getId();
+    }
+
+    /** The two oldest seeded financial years. */
+    private List<Long> twoYears() {
+        return financialYearRepository.findAllByOrderByStartDateAsc().stream().limit(2)
+                .map(com.ngo.finance.financialYear.entity.FinancialYear::getId).toList();
+    }
+
+    private static CreateFundProfileRequest.BudgetLineItem line(Long categoryId, Object... yearAndPct) {
+        List<CreateFundProfileRequest.YearLimitItem> limits = new java.util.ArrayList<>();
+        for (int i = 0; i < yearAndPct.length; i += 2) {
+            limits.add(CreateFundProfileRequest.YearLimitItem.builder()
+                    .financialYearId((Long) yearAndPct[i])
+                    .limitPercentage(new BigDecimal((String) yearAndPct[i + 1]))
+                    .build());
+        }
+        return CreateFundProfileRequest.BudgetLineItem.builder().budgetCategoryId(categoryId).limits(limits).build();
+    }
+
+    private static UtilisationRuleItem budgetLineRule(List<Long> years, CreateFundProfileRequest.BudgetLineItem... lines) {
+        return UtilisationRuleItem.builder()
+                .ruleType(RestrictionRuleType.BUDGET_LINE)
+                .financialYearIds(years)
+                .budgetLines(List.of(lines))
+                .build();
+    }
+
+    private CreateFundProfileRequest withRules(UtilisationRuleItem... rules) {
+        CreateFundProfileRequest request = lumpSumProfile("Utilisation rule test");
+        request.setUtilisationRules(List.of(rules));
+        return request;
+    }
+
+    @Test
+    @WithMockUser
+    void testBudgetLineRuleSavesALimitPerLinePerYear() throws Exception {
+        DonorMaster donor = seedDonor("BL1");
+        List<Long> years = twoYears();
+        Long y1 = years.get(0);
+        Long y2 = years.get(1);
+        Long personnel = testCategory("Personnel (test BL1)");
+        Long travel = testCategory("Travel (test BL1)");
+
+        String created = createTerms(donor, withRules(budgetLineRule(years,
+                        line(personnel, y1, "50", y2, "40"),
+                        line(travel, y1, "10", y2, "12"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.terms.utilisationRules[0].ruleType").value("BUDGET_LINE"))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].ruleTypeLabel").value("Budget line"))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].limitPercentage").doesNotExist())
+                .andExpect(jsonPath("$.terms.utilisationRules[0].financialYears.length()").value(2))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].financialYears[0].id").value(y1))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines.length()").value(2))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].budgetCategoryName").value("Personnel (test BL1)"))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[0].financialYearId").value(y1))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[0].limitPercentage").value(50))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[1].limitPercentage").value(40))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[1].limits[1].limitPercentage").value(12))
+                .andReturn().getResponse().getContentAsString();
+        long id = objectMapper.readTree(created).path("id").asLong();
+
+        // Editing replaces the limits: one year, one line.
+        updateTerms(id, donor, withRules(budgetLineRule(List.of(y2), line(travel, y2, "25"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.terms.utilisationRules[0].financialYears.length()").value(1))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines.length()").value(1))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].budgetCategoryName").value("Travel (test BL1)"))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[0].limitPercentage").value(25));
+    }
+
+    @Test
+    @WithMockUser
+    void testBudgetLineYearTotalMayNotPass100Percent() throws Exception {
+        DonorMaster donor = seedDonor("BL2");
+        List<Long> years = twoYears();
+        Long y1 = years.get(0);
+        Long y2 = years.get(1);
+        Long a = testCategory("Line A (test BL2)");
+        Long b = testCategory("Line B (test BL2)");
+
+        createTerms(donor, withRules(budgetLineRule(years,
+                        line(a, y1, "60", y2, "40"),
+                        line(b, y1, "50", y2, "60"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.0.limits.fy" + y1 + "']")
+                        .value("Year total 110% — max 100%"))
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.1.limits.fy" + y1 + "']").exists())
+                // The other year is exactly 100%: allowed.
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.0.limits.fy" + y2 + "']").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser
+    void testBudgetLineNeedsYearsLinesAndALimitForEveryYear() throws Exception {
+        DonorMaster donor = seedDonor("BL3");
+        List<Long> years = twoYears();
+        Long y1 = years.get(0);
+        Long y2 = years.get(1);
+        Long a = testCategory("Line A (test BL3)");
+
+        // Line A has no % for the second year, and is listed twice.
+        createTerms(donor, withRules(budgetLineRule(years, line(a, y1, "10"), line(a, y1, "5", y2, "5"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.0.limits.fy" + y2 + "']")
+                        .value("Limit % is required"))
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.1.budgetCategoryId']")
+                        .value("This budget line is already listed"));
+
+        // No years and no lines.
+        createTerms(donor, withRules(budgetLineRule(List.of())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.financialYearIds']").exists())
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines']").exists());
+    }
+
+    @Test
+    @WithMockUser
+    void testBudgetLineMustNameAKnownBudgetCategory() throws Exception {
+        DonorMaster donor = seedDonor("BL4");
+        Long y1 = twoYears().get(0);
+
+        createTerms(donor, withRules(budgetLineRule(List.of(y1), line(999_999_999L, y1, "10"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.0.budgetCategoryId']")
+                        .value("Unknown budget category"));
+    }
+
+    @Test
+    @WithMockUser
+    void testFreeNoCapRuleIsSavedWithoutALimit() throws Exception {
+        DonorMaster donor = seedDonor("BL5");
+
+        createTerms(donor, withRules(UtilisationRuleItem.builder()
+                        .ruleType(RestrictionRuleType.FREE_NO_CAP)
+                        .limitPercentage(new BigDecimal("5")) // ignored: there is no cap
+                        .description("Spend freely")
+                        .build()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.terms.utilisationRules[0].ruleType").value("FREE_NO_CAP"))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].ruleTypeLabel").value("Free (no cap)"))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].limitPercentage").doesNotExist())
+                .andExpect(jsonPath("$.terms.utilisationRules[0].description").value("Spend freely"));
+    }
+
+    @Test
+    @WithMockUser
+    void testAdminOverheadRuleNeedsALimitWithin100() throws Exception {
+        DonorMaster donor = seedDonor("BL6");
+
+        createTerms(donor, withRules(UtilisationRuleItem.builder().ruleType(RestrictionRuleType.ADMIN_OVERHEAD_COST).build()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.limitPercentage']").value("Limit % is required"));
+
+        createTerms(donor, withRules(UtilisationRuleItem.builder()
+                        .ruleType(RestrictionRuleType.ADMIN_OVERHEAD_COST)
+                        .limitPercentage(new BigDecimal("120"))
+                        .build()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.limitPercentage']").value("Must be between 0 and 100"));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    /** Saving a funding whose cities / states did not change must not try to insert them again (unique index). */
+    @Test
+    @WithMockUser
+    void testSavingUnchangedCitiesAndStatesKeepsThem() throws Exception {
+        DonorMaster donor = seedDonor("G4");
+        long[] ids = cityStateAndOtherState();
+
+        CreateFundProfileRequest withCity = lumpSumProfile("Cities kept");
+        withCity.setGeographies(List.of(
+                GeographyItem.builder().stateId(ids[1]).cityId(ids[0]).build(),
+                GeographyItem.builder().stateId(ids[2]).build()));
+        String created = createTerms(donor, withCity)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long id = objectMapper.readTree(created).path("id").asLong();
+        entityManager.flush();
+
+        // Same city and state again: saved, nothing duplicated.
+        updateTerms(id, donor, withCity).andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+
+        // Drop the whole state, keep the city.
+        CreateFundProfileRequest cityOnly = lumpSumProfile("Cities kept");
+        cityOnly.setGeographies(List.of(GeographyItem.builder().stateId(ids[1]).cityId(ids[0]).build()));
+        updateTerms(id, donor, cityOnly)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.terms.geographies.length()").value(1))
+                .andExpect(jsonPath("$.terms.geographies[0].cityId").value((int) ids[0]));
+        entityManager.flush();
+    }
 }

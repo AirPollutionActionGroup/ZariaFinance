@@ -1,6 +1,7 @@
 import { Typography } from '@mui/material';
 import { CsvImportPage } from '../../../shared/components/import/CsvImportPage.jsx';
 import { useImportDonors } from '../hooks/useDonors.js';
+import { useDonorImportOptions } from '../hooks/useDonorImportOptions.js';
 import { IMPORT_COLUMNS, errorReportCsv, readImportFile, rowsToCsv, templateCsv } from '../lib/donorImport.js';
 
 const isForeign = (d) => String(d.fundSourceDomicile || '').toUpperCase() === 'FOREIGN';
@@ -24,6 +25,9 @@ const SPEC = {
   errorReportCsv,
   rowsToCsv,
   hideAmount: true,
+  // Donor type, ID type and the address are picked from the masters in the row editor.
+  useEditorOptions: useDonorImportOptions,
+  editorClears: { country: ['state', 'city'], state: ['city'] },
   editorLayout: [
     { field: 'donorCode', md: 3 },
     { field: 'donorName', md: 5, xs: 12 },
@@ -43,10 +47,8 @@ const SPEC = {
     { field: 'state', md: 3 },
     { field: 'city', md: 3 },
     { field: 'postalCode', md: 3 },
-    { field: 'registrationNumber', md: 3 },
     { field: 'foreignFundSourceType', md: 3, when: isForeign },
     { field: 'foreignCountry', md: 3, when: isForeign },
-    { field: 'passportId', md: 3, when: isForeign },
   ],
   firstColumn: {
     header: 'Donor',

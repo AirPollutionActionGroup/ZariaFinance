@@ -98,8 +98,40 @@ public class CreateFundProfileRequest {
         /** Required only when ruleType == OTHER_CUSTOM; see FundProfileValidator. */
         private String otherRuleType;
 
+        /** Required for ADMIN_OVERHEAD_COST and OTHER_CUSTOM; ignored for FREE_NO_CAP and BUDGET_LINE. */
         private BigDecimal limitPercentage;
         private String description;
+
+        /** BUDGET_LINE only: the financial years the limits are set for (each line needs a % per year). */
+        @Builder.Default
+        private List<Long> financialYearIds = new ArrayList<>();
+
+        /** BUDGET_LINE only: the budget lines and their % per financial year. */
+        @Valid
+        @Builder.Default
+        private List<BudgetLineItem> budgetLines = new ArrayList<>();
+    }
+
+    /** One budget line (Masters → Budget categories) of a BUDGET_LINE rule. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class BudgetLineItem {
+        private Long budgetCategoryId;
+
+        @Builder.Default
+        private List<YearLimitItem> limits = new ArrayList<>();
+    }
+
+    /** A budget line's limit for one financial year. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class YearLimitItem {
+        private Long financialYearId;
+        private BigDecimal limitPercentage;
     }
 
     @Data

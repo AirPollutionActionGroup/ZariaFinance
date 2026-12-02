@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Box, Button, Chip, MenuItem, Select, Stack, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import AddIcon from '@mui/icons-material/Add';
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import { downloadCsv } from '../../../lib/export/csv.js';
 import { employeesCsv } from '../lib/employeeExport.js';
@@ -197,9 +198,14 @@ export function EmployeeListPage() {
         title="Employee Master"
         subtitle="Department and state map to F4 cost centres; bucket decides the F3 ledger"
         actions={
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/employee-list/new')}>
-            Add Employee
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button variant="outlined" startIcon={<UploadFileOutlinedIcon />} onClick={() => navigate('/employee-list/import')}>
+              Import
+            </Button>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/employee-list/new')}>
+              Add Employee
+            </Button>
+          </Stack>
         }
       />
 

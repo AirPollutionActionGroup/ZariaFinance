@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, Card, FormControlLabel, Grid, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, Grid, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -22,7 +23,7 @@ import { toGrantFormValues } from '../../donor-management/mappers/grantMapper.js
 import { toFundProfileFormValues } from '../../donor-management/mappers/fundProfileMapper.js';
 import { fundingService } from '../services/fundingService.js';
 import { toFormErrors } from '../mappers/fundingMapper.js';
-import { DISBURSEMENT_ERROR_FIELDS, FundProfileFields } from '../../donor-management/components/FundProfileFields.jsx';
+import { FundProfileFields } from '../../donor-management/components/FundProfileFields.jsx';
 import { useFundingHistory, useFundingRecord } from '../hooks/useFunding.js';
 import { useAuth } from '../../../core/auth/index.js';
 import { formatDateTime } from '../../../lib/format/date.js';
@@ -32,9 +33,6 @@ import SaveIcon from '@mui/icons-material/Save';
 import { agreementFormDefaults, fundingFormDefaults, fundingSchema } from '../validation/fundingSchema.js';
 
 const AGREEMENT_FIELDS = Object.keys(agreementFormDefaults);
-/** Fields inside the collapsible disbursement section — opened when one of them has an error. */
-const DISBURSEMENT_FIELDS = [...DISBURSEMENT_ERROR_FIELDS, 'fcCurrency', 'fcAmount', 'fcRateDate', 'fcRate', 'lumpSumCriteria'];
-
 const factLabelSx = {
   fontSize: 11,
   fontWeight: 600,
@@ -63,53 +61,23 @@ function agreementValuesOf(grant) {
   return Object.fromEntries(AGREEMENT_FIELDS.map((k) => [k, all[k] ?? '']));
 }
 
-/** The chosen donor at a glance: name, code, and the facts that follow from it. */
+/**
+ * What follows from the chosen donor: their book (LC / FC), FCRA status and type.
+ * The name and code are already in the Donor box above, so they are not repeated.
+ */
 function DonorFacts({ donor }) {
-  if (!donor) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        Pick a donor to see their book and FCRA status.
-      </Typography>
-    );
-  }
+  if (!donor) return null;
   const foreign = donor.fundSourceDomicile === 'FOREIGN';
   return (
-    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-      <Box
-        sx={{
-          width: 40,
-          height: 40,
-          flexShrink: 0,
-          borderRadius: 2,
-          display: 'grid',
-          placeItems: 'center',
-          bgcolor: 'var(--card2)',
-          fontWeight: 700,
-          fontSize: 16,
-        }}
-      >
-        {(donor.donorName || '?').trim().charAt(0).toUpperCase()}
-      </Box>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-          {donor.donorName}
-          <Box component="span" sx={{ ml: 1, color: 'text.secondary', fontFamily: 'monospace', fontWeight: 400, fontSize: 12 }}>
-            {donor.donorCode}
-          </Box>
-        </Typography>
-        <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.5 }}>
-          <StatusChip label={`Book: ${bookOf(donor)}`} tone={foreign ? 'graphite' : 'neutral'} />
-          {foreign ? (
-            <StatusChip
-              label={donor.fcraApplicable ? 'FCRA applicable' : 'FCRA not applicable'}
-              tone={donor.fcraApplicable ? 'warning' : 'outlined'}
-            />
-          ) : null}
-          {donor.donorTypeLabel && donor.donorTypeLabel !== '—' ? (
-            <StatusChip label={donor.donorTypeLabel} tone="outlined" />
-          ) : null}
-        </Stack>
-      </Box>
+    <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+      <StatusChip label={`Book: ${bookOf(donor)}`} tone={foreign ? 'graphite' : 'neutral'} />
+      {foreign ? (
+        <StatusChip
+          label={donor.fcraApplicable ? 'FCRA applicable' : 'FCRA not applicable'}
+          tone={donor.fcraApplicable ? 'warning' : 'outlined'}
+        />
+      ) : null}
+      {donor.donorTypeLabel && donor.donorTypeLabel !== '—' ? <StatusChip label={donor.donorTypeLabel} tone="outlined" /> : null}
     </Stack>
   );
 }
@@ -127,11 +95,18 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
   const isEdit = mode === 'edit';
   // Server messages that don't belong to a single field on the form.
   const [serverMessages, setServerMessages] = useState([]);
-  const [disbursementOpen, setDisbursementOpen] = useState(true);
   const { user } = useAuth();
   const [changeNote, setChangeNote] = useState('');
   const historyQuery = useFundingHistory(isEdit ? profile.id : null);
   const lastEdit = historyQuery.data?.[0];
+  // Remarks are optional and rare: a link opens the box (open from the start when there are some).
+  const [remarksOpen, setRemarksOpen] = useState(Boolean(initialValues.agreement?.description));
+  // "Record agreement" on the funding page links here with ?step=agreement.
+  const [searchParams] = useSearchParams();
+  const jumpToAgreement = searchParams.get('step') === 'agreement';
+  useEffect(() => {
+    if (jumpToAgreement) document.getElementById('agreement')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [jumpToAgreement]);
 
   const {
     control,
@@ -183,13 +158,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
           setError(field, { type: 'server', message });
         }
         setServerMessages(otherMessages);
-        if (Object.keys(fieldErrors).some((f) => DISBURSEMENT_FIELDS.some((d) => f === d || f.startsWith(`${d}.`)))) {
-          setDisbursementOpen(true);
-        }
       }
-    },
-    (formErrors) => {
-      if (DISBURSEMENT_FIELDS.some((field) => formErrors[field])) setDisbursementOpen(true);
     },
   );
 
@@ -215,21 +184,19 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
   const scheduleReady =
     values.disbursementType === 'LUMP_SUM' ? Boolean(values.receivingDate) : (values.tranches || []).length > 0;
 
+  const agreementComplete = Boolean(
+    agreement.startDate && agreement.endDate && agreement.agreementDate && agreement.agreementDocumentPath,
+  );
   const steps = [
-    { id: 'step-donor', title: 'Donor', hint: 'Pick whose money this is', label: 'Donor chosen', status: donor ? 'done' : 'todo' },
+    {
+      id: 'step-donor',
+      title: 'Donor & agreement',
+      hint: 'Whose money, and the signed agreement',
+      label: withAgreement ? 'Donor & agreement set' : 'Donor chosen · agreement later',
+      status: donor && (!withAgreement || agreementComplete) ? 'done' : 'todo',
+    },
     { id: 'step-terms', title: 'Terms', hint: 'Class and payment schedule', label: 'Class & payment schedule set', status:
         values.fundClass && committed && scheduleReady && (!values.programmeTied || values.programmeId) ? 'done' : 'todo' },
-    {
-      id: 'step-agreement',
-      title: 'Grant agreement',
-      hint: 'Dates and signed document',
-      label: withAgreement ? 'Agreement dates & document set' : 'Agreement — add later',
-      status: !withAgreement
-        ? 'skipped'
-        : agreement.agreementDate && agreement.startDate && agreement.endDate && agreement.agreementDocumentPath
-          ? 'done'
-          : 'todo',
-    },
   ];
 
   const trancheCount = (values.tranches || []).length;
@@ -296,7 +263,14 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
 
         <Stack spacing={2.5}>
         {/* 1 · Donor — the only place in the form the book (LC / FC) is shown */}
-        <FormStep id="step-donor" step={1} total={3} title="Donor" subtitle="Whose money this is." status={steps[0].status}>
+        <FormStep
+          id="step-donor"
+          step={1}
+          total={2}
+          title="Donor & agreement"
+          subtitle="Whose money this is, and the signed agreement — its period, signing date and document."
+          status={steps[0].status}
+        >
               <RhfAutocomplete
                 name="donorId"
                 control={control}
@@ -305,10 +279,164 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
                 options={donorOptions}
                 placeholder="Search by name or code…"
                 disabled={donorLocked}
-                helperText={donorLocked ? 'The donor cannot change once the terms are saved' : undefined}
+                helperText={
+                  donorLocked
+                    ? 'The donor cannot change once the terms are saved'
+                    : donor
+                      ? undefined
+                      : 'Their book (LC / FC) and FCRA status show once picked'
+                }
               />
-              <Box sx={{ mt: 2, pt: 2, borderTop: '1px dashed', borderColor: 'divider' }}>
-                <DonorFacts donor={donor} />
+              {donor ? (
+                <Box sx={{ mt: donorLocked ? 1 : -0.5 }}>
+                  <DonorFacts donor={donor} />
+                </Box>
+              ) : null}
+
+              {/* Agreement: period, signing date, document, remarks. Saved with the terms when
+                  "Signed" is chosen; otherwise only the terms are saved (Terms only). */}
+              <Box
+                id="agreement"
+                sx={{ mt: 2.5, border: '1px solid var(--line)', borderRadius: 2, overflow: 'hidden', scrollMarginTop: 88 }}
+              >
+                <Stack
+                  direction={{ xs: 'column', md: 'row' }}
+                  spacing={1}
+                  sx={{
+                    alignItems: { md: 'center' },
+                    justifyContent: 'space-between',
+                    px: 2,
+                    py: 1.25,
+                    bgcolor: 'var(--card2)',
+                    borderBottom: '1px solid var(--line)',
+                  }}
+                >
+                  <Box>
+                    <Typography sx={{ fontWeight: 700, fontSize: 14 }}>Grant agreement</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {withAgreement ? 'The period it covers, when it was signed, and the signed copy' : 'Recorded later — only the terms are saved now'}
+                    </Typography>
+                  </Box>
+                  {grant ? null : (
+                    <Controller
+                      name="withAgreement"
+                      control={control}
+                      render={({ field }) => (
+                        <ToggleButtonGroup
+                          exclusive
+                          size="small"
+                          value={field.value ? 'signed' : 'later'}
+                          onChange={(_e, next) => {
+                            if (next) field.onChange(next === 'signed');
+                          }}
+                          aria-label="Is the agreement signed?"
+                          sx={{ alignSelf: { xs: 'flex-start', md: 'center' }, flexShrink: 0, '& .MuiToggleButton-root': { textTransform: 'none', px: 1.5, py: 0.4, fontSize: 13, whiteSpace: 'nowrap' } }}
+                        >
+                          <ToggleButton value="signed">Signed — record it</ToggleButton>
+                          <ToggleButton value="later">Not signed yet</ToggleButton>
+                        </ToggleButtonGroup>
+                      )}
+                    />
+                  )}
+                </Stack>
+
+                <Box sx={{ p: 2, pb: 1 }}>
+                {withAgreement ? (
+                  <>
+                    <Grid container spacing={2} sx={{ alignItems: 'flex-start' }}>
+                      <Grid size={{ xs: 12, sm: 4 }}>
+                        <RhfTextField name="agreement.startDate" control={control} label="Start date" required {...dateProps} />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 4 }}>
+                        <RhfTextField name="agreement.endDate" control={control} label="End date" required {...dateProps} />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 4 }}>
+                        <Box sx={{ px: 1.5, py: 1, borderRadius: 2, bgcolor: 'var(--card2)', minHeight: 56, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                          <Typography sx={factLabelSx}>Length</Typography>
+                          <Typography sx={{ fontWeight: 700, color: period ? 'text.primary' : 'text.disabled' }}>
+                            {period || 'Pick both dates'}
+                          </Typography>
+                        </Box>
+                      </Grid>
+
+                      {/* Signed on + the signed document: one piece of evidence, kept together. */}
+                      <Grid size={{ xs: 12, sm: 4 }}>
+                        <RhfTextField name="agreement.agreementDate" control={control} label="Signed on" required {...dateProps} />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 8 }}>
+                        {/* Document picker (required) — records the file name only. The button
+                            moves under the text when the box is too narrow for both on one line. */}
+                        <Stack
+                          direction="row"
+                          useFlexGap
+                          role="group"
+                          aria-invalid={Boolean(documentError)}
+                          sx={{
+                            p: 1.5,
+                            minHeight: 56,
+                            borderRadius: 2,
+                            border: '1px dashed',
+                            borderColor: documentError ? 'error.main' : agreement.agreementDocumentPath ? 'var(--ok)' : 'divider',
+                            bgcolor: documentError ? 'var(--err-bg)' : 'transparent',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            columnGap: 1.5,
+                            rowGap: 1,
+                          }}
+                        >
+                          <Stack direction="row" spacing={1.25} sx={{ flex: '1 1 200px', minWidth: 0, alignItems: 'center' }}>
+                            <EventNoteOutlinedIcon
+                              sx={{ color: documentError ? 'error.main' : agreement.agreementDocumentPath ? 'var(--ok)' : 'text.secondary' }}
+                            />
+                            <Box sx={{ minWidth: 0 }}>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={agreement.agreementDocumentPath || undefined}>
+                                {agreement.agreementDocumentPath || 'Signed agreement *'}
+                              </Typography>
+                              <Typography variant="caption" component="div" sx={{ color: documentError ? 'error.main' : 'text.secondary', lineHeight: 1.4 }}>
+                                {documentError ||
+                                  (agreement.agreementDocumentPath ? 'Name saved · file not uploaded' : 'Required · only its name is saved')}
+                              </Typography>
+                            </Box>
+                          </Stack>
+                          <Button
+                            component="label"
+                            variant={agreement.agreementDocumentPath ? 'outlined' : 'contained'}
+                            color={documentError ? 'error' : 'primary'}
+                            size="small"
+                            startIcon={<UploadFileIcon />}
+                            sx={{ whiteSpace: 'nowrap', flexShrink: 0, ml: 'auto' }}
+                          >
+                            {agreement.agreementDocumentPath ? 'Change file' : 'Choose file'}
+                            <input
+                              type="file"
+                              hidden
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) setValue('agreement.agreementDocumentPath', file.name, { shouldValidate: true, shouldDirty: true });
+                              }}
+                            />
+                          </Button>
+                        </Stack>
+                      </Grid>
+                    </Grid>
+
+                    {remarksOpen ? (
+                      <Box sx={{ mt: 2 }}>
+                        <RhfTextField name="agreement.description" control={control} label="Remarks (optional)" multiline minRows={2} />
+                      </Box>
+                    ) : (
+                      <Button size="small" startIcon={<AddIcon />} onClick={() => setRemarksOpen(true)} sx={{ mt: 1 }}>
+                        Add remarks
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ pb: 1 }}>
+                    The funding shows as <strong>Terms only</strong> until the signed agreement is recorded — choose{' '}
+                    <strong>Signed — record it</strong> here, now or later.
+                  </Typography>
+                )}
+                </Box>
               </Box>
         </FormStep>
 
@@ -316,7 +444,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
         <FormStep
           id="step-terms"
           step={2}
-          total={3}
+          total={2}
           flush
           title="Terms"
           subtitle="How the money may be used — restriction class, spending rules, and when it arrives."
@@ -326,152 +454,11 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
             control={control}
             setValue={setValue}
             errors={errors}
-            disbursementOpen={disbursementOpen}
-            onDisbursementOpenChange={setDisbursementOpen}
             bare
             foreignBook={foreignBook}
           />
         </FormStep>
 
-        {/* 3 · Agreement (grant) */}
-        <FormStep
-          id="step-agreement"
-          step={3}
-          total={3}
-          title="Grant agreement"
-          subtitle={withAgreement ? 'The signed agreement on these terms.' : 'Skipped for now — record it later from the funding page.'}
-          status={steps[2].status}
-          action={
-            grant ? null : (
-              <Controller
-                name="withAgreement"
-                control={control}
-                render={({ field }) => (
-                  <FormControlLabel
-                    sx={{ mr: 0, flexShrink: 0, '& .MuiFormControlLabel-label': { fontSize: 13, fontWeight: 600 } }}
-                    control={<Switch checked={Boolean(field.value)} onChange={(e) => field.onChange(e.target.checked)} />}
-                    label="Record now"
-                    labelPlacement="start"
-                  />
-                )}
-              />
-            )
-          }
-        >
-          {withAgreement ? (
-            <>
-                {grant ? (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    Grant code{' '}
-                    <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 700, color: 'text.primary' }}>
-                      {grant.grantCode}
-                    </Box>
-                  </Typography>
-                ) : null}
-
-                <Grid container spacing={2}>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <RhfTextField name="agreement.agreementDate" control={control} label="Signed on" required {...dateProps} />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <RhfTextField name="agreement.startDate" control={control} label="Start date" required {...dateProps} />
-                  </Grid>
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <RhfTextField name="agreement.endDate" control={control} label="End date" required {...dateProps} />
-                  </Grid>
-                </Grid>
-
-                {/* Read-only facts that follow from the terms and the dates. */}
-                <Box
-                  sx={{
-                    mt: 2,
-                    display: 'grid',
-                    gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-                    borderRadius: 2,
-                    bgcolor: 'var(--card2)',
-                    '& > *': { px: 2, py: 1.25 },
-                    '& > *:first-of-type': {
-                      borderRight: { sm: '1px solid' },
-                      borderBottom: { xs: '1px solid', sm: 'none' },
-                      borderColor: 'divider',
-                    },
-                  }}
-                >
-                  <Box>
-                    <Typography sx={factLabelSx}>Grant amount</Typography>
-                    <Typography sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{committed || '—'}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      From the payment schedule in step 2
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography sx={factLabelSx}>Agreement period</Typography>
-                    <Typography sx={{ fontWeight: 700 }}>{period || '—'}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {period ? 'Start to end, inclusive' : 'Set the start and end dates'}
-                    </Typography>
-                  </Box>
-                </Box>
-
-                <Box sx={{ mt: 2.5 }}>
-                  <RhfTextField name="agreement.description" control={control} label="Remarks (optional)" multiline minRows={2} />
-                </Box>
-
-                {/* Document picker (required) — records the file name only. */}
-                <Stack
-                  direction={{ xs: 'column', sm: 'row' }}
-                  spacing={1.5}
-                  role="group"
-                  aria-invalid={Boolean(documentError)}
-                  sx={{
-                    mt: 2,
-                    p: 1.5,
-                    borderRadius: 2,
-                    border: '1px dashed',
-                    borderColor: documentError ? 'error.main' : agreement.agreementDocumentPath ? 'var(--ok)' : 'divider',
-                    bgcolor: documentError ? 'var(--err-bg)' : 'transparent',
-                    alignItems: { sm: 'center' },
-                  }}
-                >
-                  <Stack direction="row" spacing={1.25} sx={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
-                    <EventNoteOutlinedIcon
-                      sx={{ color: documentError ? 'error.main' : agreement.agreementDocumentPath ? 'var(--ok)' : 'text.secondary' }}
-                    />
-                    <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-                        {agreement.agreementDocumentPath || 'Signed agreement document *'}
-                      </Typography>
-                      <Typography variant="caption" sx={{ color: documentError ? 'error.main' : 'text.secondary' }}>
-                        {documentError || 'Required · only the file name is recorded, the file is not uploaded'}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                  <Button
-                    component="label"
-                    variant={agreement.agreementDocumentPath ? 'outlined' : 'contained'}
-                    color={documentError ? 'error' : 'primary'}
-                    size="small"
-                    startIcon={<UploadFileIcon />}
-                    sx={{ whiteSpace: 'nowrap' }}
-                  >
-                    {agreement.agreementDocumentPath ? 'Change file' : 'Choose file'}
-                    <input
-                      type="file"
-                      hidden
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) setValue('agreement.agreementDocumentPath', file.name, { shouldValidate: true, shouldDirty: true });
-                      }}
-                    />
-                  </Button>
-                </Stack>
-            </>
-          ) : (
-            <Box sx={{ px: 2.5, py: 2, borderRadius: 2, border: '1px dashed', borderColor: 'divider', color: 'text.secondary', fontSize: 14 }}>
-              Only the terms will be saved. The funding shows as <strong>Terms only</strong> until an agreement is recorded.
-            </Box>
-          )}
-        </FormStep>
         </Stack>
       </Box>
 
@@ -479,10 +466,10 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
       <Card
         sx={{
           position: 'sticky',
-          bottom: 16,
+          bottom: { xs: 8, sm: 16 },
           zIndex: 2,
-          px: { xs: 2, md: 3 },
-          py: 1.5,
+          px: { xs: 1.5, md: 3 },
+          py: { xs: 1, sm: 1.5 },
           display: { xs: 'flex', lg: 'none' },
           gap: 1.5,
           alignItems: 'center',
@@ -490,7 +477,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
           boxShadow: 'var(--shadow)',
         }}
       >
-        <Box sx={{ flex: 1, minWidth: 220 }}>
+        <Box sx={{ flex: 1, minWidth: 220, display: { xs: 'none', sm: 'block' } }}>
           <Typography variant="body2" color="text.secondary">
             {profile
               ? [profile.profileCode, grant?.grantCode].filter(Boolean).join(' · ')
@@ -516,7 +503,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
             sx={{ flex: '1 1 260px', maxWidth: 380 }}
           />
         ) : null}
-        <Button color="inherit" onClick={() => navigate(backTo)} disabled={save.isPending}>
+        <Button color="inherit" onClick={() => navigate(backTo)} disabled={save.isPending} sx={{ ml: { xs: 'auto', sm: 0 } }}>
           Cancel
         </Button>
         <Button type="submit" variant="contained" startIcon={<SaveIcon />} disabled={save.isPending}>
@@ -546,7 +533,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
 /**
  * /funding/new[?donorId=]            — new funding (terms + agreement)
  * /funding/:id/edit[?step=agreement] — edit both; `step=agreement` turns on
- *                                      "Record now" when there's no agreement yet.
+ *                                      "Signed — record it" when there is no agreement yet, and scrolls to it.
  */
 export function FundingFormPage({ mode }) {
   const { id } = useParams();

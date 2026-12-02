@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { emptyCriterion, isHumanActioned } from '../mappers/disbursementMapper.js';
+import { UTILISATION_RULE_TYPES } from '../constants.js';
+
+/** Rule types that take a single Limit % (requiresLimit in UTILISATION_RULE_TYPES). Budget Line has its own per-year limits. */
+const needsSingleLimit = (ruleType) =>
+  ruleType !== 'BUDGET_LINE' && Boolean(UTILISATION_RULE_TYPES.find((t) => t.value === ruleType)?.requiresLimit);
 
 const optionalPercent = z
   .union([z.string(), z.number()])
@@ -117,15 +122,61 @@ export const fundProfileSchema = z
           .object({
             ruleType: z.string().min(1, 'Rule type is required'),
             otherRuleType: z.string().optional(),
+            financialYearIds: z.array(z.string()).optional(),
+            budgetLines: z
+              .array(z.object({
+                budgetCategoryId: z.string().optional(),
+                budgetCategoryName: z.string().optional(),
+                limits: z.record(z.string(), optionalPercent).optional(),
+              }))
+              .optional(),
             limitPercentage: optionalPercent,
             description: z.string().optional(),
           })
           .superRefine((rule, ctx) => {
-            if (rule.ruleType && rule.ruleType !== 'NOT_APPLICABLE' && isBlank(rule.limitPercentage)) {
+            if (needsSingleLimit(rule.ruleType) && isBlank(rule.limitPercentage)) {
               ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Limit % is required', path: ['limitPercentage'] });
             }
             if (rule.ruleType === 'OTHER_CUSTOM' && isBlank(rule.otherRuleType)) {
               ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Custom rule type is required', path: ['otherRuleType'] });
+            }
+            if (rule.ruleType === 'BUDGET_LINE' && !(rule.financialYearIds || []).length) {
+              ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Pick at least one financial year', path: ['financialYearIds'] });
+            }
+            if (rule.ruleType === 'BUDGET_LINE') {
+              const lines = rule.budgetLines || [];
+              if (!lines.length) {
+                ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Add at least one budget line', path: ['budgetLines'] });
+              }
+              lines.forEach((l, i) => {
+                if (isBlank(l.budgetCategoryId)) {
+                  ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Pick the budget line', path: ['budgetLines', i, 'budgetCategoryId'] });
+                }
+                // A Limit % for every picked year (keys as in UtilisationRuleRow's yearLimitKey).
+                (rule.financialYearIds || []).forEach((fyId) => {
+                  const key = `fy${fyId}`;
+                  if (isBlank(l.limits?.[key])) {
+                    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Limit % is required', path: ['budgetLines', i, 'limits', key] });
+                  }
+                });
+              });
+              // One year's limits across all budget lines must not add up to more than 100%.
+              (rule.financialYearIds || []).forEach((fyId) => {
+                const key = `fy${fyId}`;
+                const total = lines.reduce((sum, l) => sum + (Number(l.limits?.[key]) || 0), 0);
+                if (total > 100) {
+                  const shown = Number(total.toFixed(2));
+                  lines.forEach((l, i) => {
+                    if (!isBlank(l.limits?.[key])) {
+                      ctx.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        message: `Year total ${shown}% — max 100%`,
+                        path: ['budgetLines', i, 'limits', key],
+                      });
+                    }
+                  });
+                }
+              });
             }
           }),
       )

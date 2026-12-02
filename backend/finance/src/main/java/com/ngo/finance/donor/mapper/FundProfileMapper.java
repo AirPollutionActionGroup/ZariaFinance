@@ -53,6 +53,12 @@ public class FundProfileMapper {
     @Autowired
     private ProgrammeRepository programmeRepository;
 
+    @Autowired
+    private com.ngo.finance.masters.budgetcategory.repository.BudgetCategoryRepository budgetCategoryRepository;
+
+    @Autowired
+    private com.ngo.finance.financialYear.repository.FinancialYearRepository financialYearRepository;
+
     private Designation resolveDesignation(Long id) {
         if (id == null) {
             return null;
@@ -95,38 +101,90 @@ public class FundProfileMapper {
         profile.setExplanationRequired(Boolean.TRUE.equals(request.getExplanationRequired()));
         profile.setOnboardingComplete(Boolean.TRUE.equals(request.getOnboardingComplete()));
 
-        // orphanRemoval deletes the rows dropped from these lists.
-        profile.getGeographies().clear();
+        // orphanRemoval deletes the rows dropped from these lists. Geographies are merged
+        // in applyChildren rather than cleared: see mergeGeographies.
         profile.getUtilisationRules().clear();
         applyChildren(request, profile);
     }
 
     private void applyChildren(CreateFundProfileRequest request, DonorFundProfile profile) {
-        if (request.getGeographies() != null) {
-            for (CreateFundProfileRequest.GeographyItem g : request.getGeographies()) {
-                StateMaster state = stateRepository.findById(g.getStateId())
-                        .orElseThrow(() -> new ResourceNotFoundException("State", g.getStateId()));
-                CityMaster city = g.getCityId() == null ? null : cityRepository.findById(g.getCityId())
-                        .orElseThrow(() -> new ResourceNotFoundException("City", g.getCityId()));
-                profile.getGeographies().add(SpendableGeography.builder()
-                        .fundProfile(profile)
-                        .state(state)
-                        .city(city)
-                        .build());
-            }
-        }
+        mergeGeographies(request, profile);
         if (request.getUtilisationRules() != null) {
             for (CreateFundProfileRequest.UtilisationRuleItem u : request.getUtilisationRules()) {
-                profile.getUtilisationRules().add(DonorUtilisationRule.builder()
+                // One % for Admin / Overhead and Other; none for Free (no cap) and Budget line.
+                boolean singleLimit = u.getRuleType() == com.ngo.finance.donor.enums.RestrictionRuleType.ADMIN_OVERHEAD_COST
+                        || u.getRuleType() == com.ngo.finance.donor.enums.RestrictionRuleType.OTHER_CUSTOM;
+                DonorUtilisationRule rule = DonorUtilisationRule.builder()
                         .fundProfile(profile)
                         .ruleType(u.getRuleType())
                         .otherRuleType(u.getOtherRuleType())
-                        .limitPercentage(u.getLimitPercentage())
+                        .limitPercentage(singleLimit ? u.getLimitPercentage() : null)
                         .description(u.getDescription())
-                        .build());
+                        .build();
+                if (u.getRuleType() == com.ngo.finance.donor.enums.RestrictionRuleType.BUDGET_LINE) {
+                    addLineLimits(u, rule);
+                }
+                profile.getUtilisationRules().add(rule);
             }
         }
         mergeDisbursementRules(request, profile);
+    }
+
+    /**
+     * Keeps the states / cities still wanted, removes the ones dropped and adds the new ones.
+     * Clearing the list and adding everything again would fail for an unchanged city or
+     * state: Hibernate inserts the new rows before deleting the old ones, which trips the
+     * unique indexes uq_geo_profile_city / uq_geo_profile_whole_state.
+     */
+    private void mergeGeographies(CreateFundProfileRequest request, DonorFundProfile profile) {
+        List<CreateFundProfileRequest.GeographyItem> wanted = request.getGeographies() == null
+                ? List.of() : request.getGeographies();
+        profile.getGeographies().removeIf(g -> wanted.stream().noneMatch(w -> sameGeography(g, w)));
+        for (CreateFundProfileRequest.GeographyItem g : wanted) {
+            if (profile.getGeographies().stream().anyMatch(existing -> sameGeography(existing, g))) {
+                continue;
+            }
+            StateMaster state = stateRepository.findById(g.getStateId())
+                    .orElseThrow(() -> new ResourceNotFoundException("State", g.getStateId()));
+            CityMaster city = g.getCityId() == null ? null : cityRepository.findById(g.getCityId())
+                    .orElseThrow(() -> new ResourceNotFoundException("City", g.getCityId()));
+            profile.getGeographies().add(SpendableGeography.builder()
+                    .fundProfile(profile)
+                    .state(state)
+                    .city(city)
+                    .build());
+        }
+    }
+
+    private static boolean sameGeography(SpendableGeography row, CreateFundProfileRequest.GeographyItem item) {
+        Long cityId = row.getCity() == null ? null : row.getCity().getId();
+        return row.getState() != null
+                && java.util.Objects.equals(row.getState().getId(), item.getStateId())
+                && java.util.Objects.equals(cityId, item.getCityId());
+    }
+
+    /** A Budget line rule's limits: one row per line per picked year (limits for other years are dropped). */
+    private void addLineLimits(CreateFundProfileRequest.UtilisationRuleItem u, DonorUtilisationRule rule) {
+        java.util.Set<Long> years = new java.util.HashSet<>(u.getFinancialYearIds() == null ? List.of() : u.getFinancialYearIds());
+        for (CreateFundProfileRequest.BudgetLineItem line : u.getBudgetLines() == null
+                ? List.<CreateFundProfileRequest.BudgetLineItem>of() : u.getBudgetLines()) {
+            var category = budgetCategoryRepository.findById(line.getBudgetCategoryId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Budget category", line.getBudgetCategoryId()));
+            for (CreateFundProfileRequest.YearLimitItem limit : line.getLimits() == null
+                    ? List.<CreateFundProfileRequest.YearLimitItem>of() : line.getLimits()) {
+                if (!years.contains(limit.getFinancialYearId())) {
+                    continue;
+                }
+                var year = financialYearRepository.findById(limit.getFinancialYearId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Financial year", limit.getFinancialYearId()));
+                rule.getLineLimits().add(com.ngo.finance.donor.entity.UtilisationRuleLineLimit.builder()
+                        .rule(rule)
+                        .budgetCategory(category)
+                        .financialYear(year)
+                        .limitPercentage(limit.getLimitPercentage())
+                        .build());
+            }
+        }
     }
 
     /**
@@ -272,6 +330,8 @@ public class FundProfileMapper {
                         .otherRuleType(u.getOtherRuleType())
                         .limitPercentage(u.getLimitPercentage())
                         .description(u.getDescription())
+                        .financialYears(yearsOf(u))
+                        .budgetLines(budgetLinesOf(u))
                         .build())
                 .toList();
 
@@ -399,5 +459,40 @@ public class FundProfileMapper {
                 .repeatReminderLabel(rc.getRepeatReminder() != null ? rc.getRepeatReminder().getLabel() : null)
                 .escalateToDeputy(rc.getEscalateToDeputy())
                 .build();
+    }
+
+    /** A Budget line rule's years, oldest first; empty for other rule types. */
+    private List<FundProfileResponse.YearRef> yearsOf(DonorUtilisationRule u) {
+        return u.getLineLimits().stream()
+                .map(com.ngo.finance.donor.entity.UtilisationRuleLineLimit::getFinancialYear)
+                .distinct()
+                .sorted(Comparator.comparing(com.ngo.finance.financialYear.entity.FinancialYear::getStartDate,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(fy -> FundProfileResponse.YearRef.builder().id(fy.getId()).code(fy.getCode()).build())
+                .toList();
+    }
+
+    /** A Budget line rule's lines (in the order first saved), each with its % per year, oldest year first. */
+    private List<FundProfileResponse.BudgetLineItem> budgetLinesOf(DonorUtilisationRule u) {
+        java.util.Map<Long, List<com.ngo.finance.donor.entity.UtilisationRuleLineLimit>> byLine = new java.util.LinkedHashMap<>();
+        u.getLineLimits().stream()
+                .sorted(Comparator.comparing(com.ngo.finance.donor.entity.UtilisationRuleLineLimit::getId,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .forEach(l -> byLine.computeIfAbsent(l.getBudgetCategory().getId(), k -> new java.util.ArrayList<>()).add(l));
+        return byLine.values().stream()
+                .map(limits -> FundProfileResponse.BudgetLineItem.builder()
+                        .budgetCategoryId(limits.get(0).getBudgetCategory().getId())
+                        .budgetCategoryName(limits.get(0).getBudgetCategory().getName())
+                        .limits(limits.stream()
+                                .sorted(Comparator.comparing(l -> l.getFinancialYear().getStartDate(),
+                                        Comparator.nullsLast(Comparator.naturalOrder())))
+                                .map(l -> FundProfileResponse.YearLimitItem.builder()
+                                        .financialYearId(l.getFinancialYear().getId())
+                                        .financialYearCode(l.getFinancialYear().getCode())
+                                        .limitPercentage(l.getLimitPercentage())
+                                        .build())
+                                .toList())
+                        .build())
+                .toList();
     }
 }
