@@ -10,8 +10,8 @@ import lombok.NoArgsConstructor;
 /**
  * Create / edit a country, state, district or city. {@code parentId} is the
  * country of a state, the state of a district, the district of a city.
- * {@code code} may be left blank for a district or city — the next free code
- * under its parent is given (MH-003, MH-001-004).
+ * {@code code} may be left blank: a country or state gets one from its name
+ * (FR, TN), a district or city the next free one under its parent (MH-003).
  */
 @Data
 @Builder

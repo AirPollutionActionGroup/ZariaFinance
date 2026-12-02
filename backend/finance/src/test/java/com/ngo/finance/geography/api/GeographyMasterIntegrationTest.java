@@ -61,7 +61,8 @@ class GeographyMasterIntegrationTest {
 
         create("countries", GeographyMasterRequest.builder().name("TESTLAND").code("ZQ2").build(), 400);
         create("countries", GeographyMasterRequest.builder().name("Otherland").code("ZQ").build(), 400);
-        create("countries", GeographyMasterRequest.builder().name("No Code Land").build(), 400);
+        assertThat(create("countries", GeographyMasterRequest.builder().name("No Code Land").build(), 201)
+                .path("code").asText()).matches("[A-Z]{2,3}\\d*");
 
         JsonNode state = create("states", GeographyMasterRequest.builder().name("Test State").code("ZQ").parentId(countryId).build(), 201);
         long stateId = state.path("id").asLong();
@@ -89,6 +90,19 @@ class GeographyMasterIntegrationTest {
         assertThat(askedFor.path("message").asText()).contains("Give a code");
         create("cities", GeographyMasterRequest.builder().name("Long Code City").code("ZQL-C1")
                 .parentId(longDistrict.path("id").asLong()).build(), 201);
+
+        // A country or state added without a code gets one from its name; its cities still fit in 10 characters.
+        JsonNode autoCountry = create("countries", GeographyMasterRequest.builder().name("Qxv Wyland").build(), 201);
+        assertThat(autoCountry.path("code").asText()).matches("QW|QXW|QX|QXV|QW\\d+");
+        JsonNode autoState = create("states", GeographyMasterRequest.builder().name("Qxv Wy State")
+                .parentId(autoCountry.path("id").asLong()).build(), 201);
+        String stateCode = autoState.path("code").asText();
+        assertThat(stateCode).matches("[A-Z0-9]{2,5}");
+        JsonNode autoDistrict = create("districts", GeographyMasterRequest.builder().name("Qxv District")
+                .parentId(autoState.path("id").asLong()).build(), 201);
+        JsonNode autoCity = create("cities", GeographyMasterRequest.builder().name("Qxv City")
+                .parentId(autoDistrict.path("id").asLong()).build(), 201);
+        assertThat(autoCity.path("code").asText().length()).isLessThanOrEqualTo(10);
 
         // A city name is unique in its state, across districts.
         create("cities", GeographyMasterRequest.builder().name("TEST CITY").parentId(district2.path("id").asLong()).build(), 400);

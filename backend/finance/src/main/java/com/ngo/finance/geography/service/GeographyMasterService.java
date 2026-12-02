@@ -35,8 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * Names are unique where a person picks them: a country, a state in its
  * country, a district in its state, a city in its state (imports match a city
- * by name within its state). Codes are unique as the tables require; a district
- * or city left without a code gets the next one under its parent.
+ * by name within its state). Codes are unique as the tables require and are
+ * given when left out: a country or state gets one from its name (FR, TN), a
+ * district or city the next one under its parent (MH-003).
  */
 @Service
 @RequiredArgsConstructor
@@ -92,7 +93,10 @@ public class GeographyMasterService {
         String actor = blankToNull(req.getActor());
         return switch (level) {
             case COUNTRIES -> {
-                String code = requiredCode(req.getCode(), "Country code, e.g. FR");
+                String code = optionalCode(req.getCode());
+                if (code == null) {
+                    code = codeFromName(name, countryRepository.findAll().stream().map(CountryMaster::getCountryCode));
+                }
                 uniqueCountry(name, code, null);
                 CountryMaster c = CountryMaster.builder().countryName(name).countryCode(code).isActive(active).build();
                 c.setCreatedBy(actor);
@@ -102,7 +106,10 @@ public class GeographyMasterService {
             case STATES -> {
                 CountryMaster country = countryRepository.findById(parent(req, "country"))
                         .orElseThrow(() -> new ResourceNotFoundException("Country", req.getParentId()));
-                String code = requiredCode(req.getCode(), "State code, e.g. MH");
+                String code = optionalCode(req.getCode());
+                if (code == null) {
+                    code = codeFromName(name, stateRepository.findAll().stream().map(StateMaster::getStateCode));
+                }
                 uniqueState(name, code, country.getId(), null);
                 StateMaster s = StateMaster.builder().stateName(name).stateCode(code).country(country).isActive(active).build();
                 s.setCreatedBy(actor);
@@ -303,24 +310,69 @@ public class GeographyMasterService {
         return code;
     }
 
-    private static String requiredCode(String raw, String example) {
-        String code = optionalCode(raw);
-        if (code == null) {
-            throw new ValidationException(example + " — the code is required");
+    /**
+     * A code from the name, for a country or state given without one: the initials of a
+     * name of several words (Tamil Nadu → TN, United Kingdom → UK), else its first two
+     * letters (France → FR); taken → the first three letters (FRA), then a number (FR2, FR3…).
+     */
+    static String codeFromName(String name, Stream<String> takenCodes) {
+        java.util.Set<String> taken = takenCodes.filter(Objects::nonNull)
+                .map(c -> c.trim().toUpperCase(Locale.ROOT)).collect(Collectors.toSet());
+        String plain = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        String[] words = plain.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9 ]", " ").trim().split("\\s+");
+        String letters = String.join("", words);
+        if (letters.isEmpty()) {
+            throw new ValidationException("Give a code — one can't be made from the name " + name);
         }
-        return code;
+        java.util.List<String> tries = new java.util.ArrayList<>();
+        if (words.length > 1) {
+            StringBuilder initials = new StringBuilder();
+            for (String w : words) {
+                if (!w.isEmpty() && initials.length() < 3) {
+                    initials.append(w.charAt(0));
+                }
+            }
+            tries.add(initials.substring(0, Math.min(2, initials.length())));
+            tries.add(initials.toString());
+        }
+        tries.add(letters.substring(0, Math.min(2, letters.length())));
+        tries.add(letters.substring(0, Math.min(3, letters.length())));
+        for (String t : tries) {
+            if (t.length() >= 2 && !taken.contains(t)) {
+                return t;
+            }
+        }
+        String base = tries.get(0).length() >= 2 ? tries.get(0) : letters.substring(0, Math.min(2, letters.length()));
+        for (int n = 2; n < 1000; n++) {
+            String t = base + n;
+            if (!taken.contains(t)) {
+                return t;
+            }
+        }
+        throw new ValidationException("Give a code — no free one could be made from " + name);
     }
 
-    /** "MH" + MH-001, MH-002 taken → MH-003. Too long for 10 characters → ask for a code. */
-    private static String nextCode(String parentCode, Stream<String> taken) {
-        Pattern own = Pattern.compile("^" + Pattern.quote(parentCode) + "-(\\d+)$");
-        int max = taken.filter(Objects::nonNull).map(own::matcher).filter(Matcher::matches)
-                .mapToInt(m -> Integer.parseInt(m.group(1))).max().orElse(0);
-        String code = parentCode + "-" + String.format("%03d", max + 1);
-        if (code.length() > CODE_MAX) {
-            throw new ValidationException("Give a code (up to " + CODE_MAX + " characters) — one can't be made from " + parentCode);
+    /**
+     * "MH" + MH-001, MH-002 taken → MH-003. Over 10 characters, the parent's dashes are
+     * dropped (TNA-001 → TNA001-001, then TNA001001); still too long → ask for a code.
+     */
+    private static String nextCode(String parentCode, Stream<String> takenCodes) {
+        List<String> taken = takenCodes.filter(Objects::nonNull).toList();
+        String compact = parentCode.replace("-", "");
+        for (String[] form : new String[][] {{parentCode, "-"}, {compact, "-"}, {compact, ""}}) {
+            String prefix = form[0] + form[1];
+            if (prefix.length() + 3 > CODE_MAX) {
+                continue;
+            }
+            Pattern own = Pattern.compile("^" + Pattern.quote(prefix) + "(\\d+)$");
+            int max = taken.stream().map(own::matcher).filter(Matcher::matches)
+                    .mapToInt(m -> Integer.parseInt(m.group(1))).max().orElse(0);
+            String code = prefix + String.format("%03d", max + 1);
+            if (code.length() <= CODE_MAX) {
+                return code;
+            }
         }
-        return code;
+        throw new ValidationException("Give a code (up to " + CODE_MAX + " characters) — one can't be made from " + parentCode);
     }
 
     private void uniqueCountry(String name, String code, Long self) {
