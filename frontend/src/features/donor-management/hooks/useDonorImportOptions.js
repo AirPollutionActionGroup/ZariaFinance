@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../../lib/query/queryKeys.js';
-import { geographyService } from '../services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import { useDonorTypes } from '../../masters/hooks/useDonorTypes.js';
 import { useActiveDocumentTypes } from '../../masters/hooks/useDocumentTypes.js';
 import { documentTypeAppliesTo, requiredDocumentTypes } from '../../masters/services/documentTypeService.js';

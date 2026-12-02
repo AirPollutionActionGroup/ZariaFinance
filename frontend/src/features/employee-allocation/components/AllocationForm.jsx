@@ -21,7 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { RhfAutocomplete, RhfSelect, RhfMultiSelect, RhfTextField } from '../../../shared/components/index.js';
 import { useEmployees } from '../../employee-list/hooks/useEmployees.js';
 import { useProgramme, useProgrammes } from '../../donor-management/hooks/useProgrammes.js';
-import { geographyService } from '../../donor-management/services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import { applyServerErrors } from '../../../lib/forms/applyServerErrors.js';
 import { ALLOCATION_TYPE_OPTIONS, allocationSchema, allocationFormDefaults } from '../validation/allocationSchema.js';
 import { AllocationHistory } from './AllocationHistory.jsx';

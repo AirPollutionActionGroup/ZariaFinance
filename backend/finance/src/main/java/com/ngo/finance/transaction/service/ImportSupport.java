@@ -2,7 +2,7 @@ package com.ngo.finance.transaction.service;
 
 import com.ngo.finance.bankDetails.entity.BankDetail;
 import com.ngo.finance.common.enums.ContributionType;
-import com.ngo.finance.donor.entity.DonorFundProfile;
+import com.ngo.finance.funding.entity.DonorFundProfile;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;

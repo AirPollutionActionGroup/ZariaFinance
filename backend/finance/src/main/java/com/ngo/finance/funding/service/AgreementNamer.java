@@ -1,8 +1,8 @@
 package com.ngo.finance.funding.service;
 
-import com.ngo.finance.donor.dto.response.FundProfileResponse;
+import com.ngo.finance.funding.dto.FundProfileResponse;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.donor.entity.GrantAgreement;
+import com.ngo.finance.funding.entity.GrantAgreement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;

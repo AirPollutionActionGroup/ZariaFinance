@@ -7,13 +7,13 @@ import com.ngo.finance.common.exception.ValidationException;
 import com.ngo.finance.donor.dto.request.CreateDonorRequest;
 import com.ngo.finance.donor.dto.request.UpdateDonorRequest;
 import com.ngo.finance.donor.dto.response.DonorResponse;
-import com.ngo.finance.donor.entity.CountryMaster;
+import com.ngo.finance.geography.entity.CountryMaster;
 import com.ngo.finance.donor.entity.DonorMaster;
 import com.ngo.finance.donor.mapper.DonorMapper;
-import com.ngo.finance.donor.repository.CityRepository;
+import com.ngo.finance.geography.repository.CityRepository;
 import com.ngo.finance.donor.repository.DonorContactRepository;
 import com.ngo.finance.donor.repository.DonorRepository;
-import com.ngo.finance.donor.repository.StateRepository;
+import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.donor.service.DonorService;
 import com.ngo.finance.masters.documenttype.service.DocumentTypeService;
 import com.ngo.finance.masters.donortype.entity.DonorTypeMaster;
@@ -34,7 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.ngo.finance.donor.repository.CountryRepository;
+import com.ngo.finance.geography.repository.CountryRepository;
 
 /**
  * Service implementation for Donor operations

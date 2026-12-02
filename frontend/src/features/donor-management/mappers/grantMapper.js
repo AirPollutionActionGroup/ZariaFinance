@@ -10,7 +10,7 @@
 export const GRANT_STATUS_LABEL = {
   ACTIVE: 'Active',
   COMPLETED: 'Completed',
-  CANCELLED: 'Cancelled',
+  CANCELLED: 'Terminated',
 };
 
 /** Approval workflow state (isApproved) → display label. */

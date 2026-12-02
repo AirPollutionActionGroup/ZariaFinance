@@ -1,6 +1,6 @@
 package com.ngo.finance.fundsuggestion.service;
 
-import com.ngo.finance.donor.enums.FundClass;
+import com.ngo.finance.common.enums.FundClass;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 

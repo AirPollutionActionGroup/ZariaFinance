@@ -14,7 +14,7 @@ import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalance
 import { FundingListPage } from '../funding-agreements/pages/FundingListPage.jsx';
 import { FundingDetailPage } from '../funding-agreements/pages/FundingDetailPage.jsx';
 import { FundingFormPage } from '../funding-agreements/pages/FundingFormPage.jsx';
-import { ReportsPage } from './pages/ReportsPage.jsx';
+import { ReportsPage } from '../reports/pages/ReportsPage.jsx';
 import { ProgrammesListPage } from './pages/ProgrammesListPage.jsx';
 import { ProgrammeCreatePage } from './pages/ProgrammeCreatePage.jsx';
 import { ProgrammeDetailPage } from './pages/ProgrammeDetailPage.jsx';

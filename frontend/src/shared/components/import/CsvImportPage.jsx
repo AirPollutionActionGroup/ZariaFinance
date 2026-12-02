@@ -3,12 +3,14 @@ import {
   Alert,
   Box,
   Button,
+  ButtonBase,
   Card,
   Checkbox,
   Chip,
   Collapse,
   Grid,
   IconButton,
+  InputAdornment,
   Link,
   MenuItem,
   Stack,
@@ -22,8 +24,6 @@ import {
   TableHead,
   TableRow,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -32,6 +32,10 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import SearchIcon from '@mui/icons-material/Search';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../core/auth/index.js';
 import { PageHeader } from '../PageHeader.jsx';
@@ -43,13 +47,20 @@ import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, defaultSelection } from '../../../li
 
 const MONEY_SX = { fontVariantNumeric: 'tabular-nums' };
 const STATUS = {
-  READY: { label: 'Ready', color: 'success' },
-  WARNING: { label: 'Check', color: 'warning' },
-  ERROR: { label: 'Error', color: 'error' },
-  IMPORTED: { label: 'Imported', color: 'success' },
-  SKIPPED: { label: 'Skipped', color: 'default' },
+  READY: { label: 'Ready', color: 'success', bar: 'var(--ok)' },
+  WARNING: { label: 'Check', color: 'warning', bar: 'var(--warn)' },
+  ERROR: { label: 'Error', color: 'error', bar: 'var(--err)' },
+  IMPORTED: { label: 'Imported', color: 'success', bar: 'var(--ok)' },
+  SKIPPED: { label: 'Skipped', color: 'default', bar: 'var(--muted)' },
 };
-const STEPS = ['Start from the template', 'Upload & check', 'Import'];
+const STEPS = [
+  { label: 'Upload your file', caption: 'from the template, or with its columns' },
+  { label: 'Check & fix rows', caption: 'every row checked — nothing saved' },
+  { label: 'Import', caption: 'only the ticked rows' },
+];
+const OVERLINE_SX = { fontSize: 11, fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'text.secondary' };
+/** Everything a row shows or was read from, lower-cased — for the search box. */
+const rowText = (result, source) => JSON.stringify([result, source || {}]).toLowerCase();
 const today = () => new Date().toLocaleDateString('en-CA');
 const resolve = (v, draft) => (typeof v === 'function' ? v(draft) : v);
 
@@ -75,20 +86,28 @@ const resolve = (v, draft) => (typeof v === 'function' ? v(draft) : v);
 const noteLink = (spec) => (r) => (r.noteCode ? { label: r.noteCode, path: `${spec.listPath}/${r.noteCode}` } : null);
 
 /** Card with a numbered heading, for the two parts of the upload step. */
-function StepCard({ number, title, description, children }) {
+function StepCard({ number, title, description, action = null, children }) {
   return (
-    <Card variant="outlined" sx={{ borderRadius: 3, p: { xs: 2.25, sm: 2.75 }, height: '100%' }}>
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'baseline', mb: 0.5 }}>
-        <Typography variant="caption" sx={{ fontWeight: 700, color: 'success.main', letterSpacing: '0.06em' }}>
-          0{number}
-        </Typography>
-        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-          {title}
-        </Typography>
+    <Card
+      variant="outlined"
+      sx={{ borderRadius: 3, p: { xs: 2.25, sm: 2.75 }, height: '100%', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}
+    >
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, mb: 2 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'baseline', mb: 0.5 }}>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: 'success.main', letterSpacing: '0.06em' }}>
+              0{number}
+            </Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+              {title}
+            </Typography>
+          </Stack>
+          <Typography variant="body2" color="text.secondary">
+            {description}
+          </Typography>
+        </Box>
+        {action ? <Box sx={{ flexShrink: 0 }}>{action}</Box> : null}
       </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        {description}
-      </Typography>
       {children}
     </Card>
   );
@@ -195,15 +214,28 @@ function RowEditor({ spec, row, saving, onSave, onCancel }) {
 }
 
 /** Each row's status, what it resolved to, and why — the preview and the result share it. */
-function RowsTable({ spec, rows, selectable, selected, onToggle, onOpenNote, editing, edited, sourceByRow, saving, onEdit, onSaveRow }) {
+function RowsTable({ spec, rows, selectable, selected, onToggle, onToggleAll, onOpenNote, editing, edited, sourceByRow, saving, onEdit, onSaveRow }) {
   const columns = (selectable ? 8 : 6) - (spec.hideAmount ? 1 : 0);
   const linkOf = spec.createdLink || noteLink(spec);
+  const pickable = rows.filter((r) => r.status !== 'ERROR');
+  const pickedHere = pickable.filter((r) => selected.has(r.rowNumber)).length;
   return (
     <TableContainer sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
       <Table size="small" stickyHeader>
         <TableHead>
           <TableRow sx={{ '& th': { color: 'text.secondary', fontWeight: 600, whiteSpace: 'nowrap', bgcolor: 'var(--card2)' } }}>
-            {selectable ? <TableCell padding="checkbox" /> : null}
+            {selectable ? (
+              <TableCell padding="checkbox">
+                <Checkbox
+                  size="small"
+                  checked={pickable.length > 0 && pickedHere === pickable.length}
+                  indeterminate={pickedHere > 0 && pickedHere < pickable.length}
+                  disabled={!pickable.length}
+                  onChange={() => onToggleAll(pickable.map((r) => r.rowNumber), pickedHere < pickable.length)}
+                  inputProps={{ 'aria-label': 'Tick all rows shown' }}
+                />
+              </TableCell>
+            ) : null}
             <TableCell>Row</TableCell>
             <TableCell>Status</TableCell>
             <TableCell>{spec.firstColumn?.header || 'Date · book'}</TableCell>
@@ -219,7 +251,7 @@ function RowsTable({ spec, rows, selectable, selected, onToggle, onOpenNote, edi
             const isEditing = editing === r.rowNumber;
             return (
               <Fragment key={r.rowNumber}>
-                <TableRow hover selected={isEditing} sx={{ verticalAlign: 'top' }}>
+                <TableRow hover selected={isEditing} sx={{ verticalAlign: 'top', '& > td:first-of-type': { boxShadow: `inset 3px 0 0 ${s.bar}` } }}>
                   {selectable ? (
                     <TableCell padding="checkbox">
                       <Checkbox
@@ -277,14 +309,20 @@ function RowsTable({ spec, rows, selectable, selected, onToggle, onOpenNote, edi
                       </Link>
                     ) : null}
                     {(r.errors || []).map((m) => (
-                      <Typography key={m} variant="caption" sx={{ display: 'block', color: 'error.main' }}>
-                        {m}
-                      </Typography>
+                      <Stack key={m} direction="row" spacing={0.5} sx={{ alignItems: 'flex-start', mb: 0.25 }}>
+                        <CloseRoundedIcon sx={{ fontSize: 14, color: 'error.main', mt: '2px', flexShrink: 0 }} />
+                        <Typography variant="caption" sx={{ color: 'error.main' }}>
+                          {m}
+                        </Typography>
+                      </Stack>
                     ))}
                     {(r.warnings || []).map((m) => (
-                      <Typography key={m} variant="caption" sx={{ display: 'block', color: 'warning.main' }}>
-                        {m}
-                      </Typography>
+                      <Stack key={m} direction="row" spacing={0.5} sx={{ alignItems: 'flex-start', mb: 0.25 }}>
+                        <WarningAmberRoundedIcon sx={{ fontSize: 14, color: 'warning.main', mt: '2px', flexShrink: 0 }} />
+                        <Typography variant="caption" sx={{ color: 'warning.main' }}>
+                          {m}
+                        </Typography>
+                      </Stack>
                     ))}
                     {r.status === 'SKIPPED' ? (
                       <Typography variant="caption" color="text.secondary">
@@ -352,6 +390,8 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
   const [dragging, setDragging] = useState(false);
   const [editing, setEditing] = useState(null); // row number being edited
   const [edited, setEdited] = useState(new Set());
+  const [query, setQuery] = useState('');
+  const [allColumns, setAllColumns] = useState(false);
 
   const reset = () => {
     setStep(0);
@@ -362,6 +402,7 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
     setFileError(null);
     setCreatedCount(0);
     setShow('ALL');
+    setQuery('');
     setEditing(null);
     setEdited(new Set());
     importNotes.reset();
@@ -454,6 +495,17 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
     }
   };
 
+  /** Tick (or untick) every row given — the header box ticks the rows shown. */
+  const toggleAll = (rowNumbers, tick) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      for (const n of rowNumbers) {
+        if (tick) next.add(n);
+        else next.delete(n);
+      }
+      return next;
+    });
+
   const toggle = (rowNumber) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -466,7 +518,26 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
   const errorRows = count('ERROR');
   const imported = results.filter((r) => r.status === 'IMPORTED');
   const createdLabel = (r) => (spec.createdLink || noteLink(spec))(r)?.label;
-  const shownRows = show === 'ALL' ? results : results.filter((r) => r.status === show);
+  const sourceByRow = new Map(sourceRows.map((r) => [r.rowNumber, r]));
+  const q = query.trim().toLowerCase();
+  const shownRows = (show === 'ALL' ? results : results.filter((r) => r.status === show)).filter(
+    (r) => !q || rowText(r, sourceByRow.get(r.rowNumber)).includes(q),
+  );
+  const selectedTotal = results.filter((r) => selected.has(r.rowNumber)).reduce((t, r) => t + (Number(r.amount) || 0), 0);
+  const filters =
+    step === 1
+      ? [
+          { value: 'ALL', label: 'All rows', count: results.length },
+          { value: 'READY', label: 'Ready', count: count('READY'), color: 'var(--ok)' },
+          { value: 'WARNING', label: 'To check', count: count('WARNING'), color: 'var(--warn)' },
+          { value: 'ERROR', label: 'Errors', count: errorRows, color: 'var(--err)' },
+        ]
+      : [
+          { value: 'ALL', label: 'All rows', count: results.length },
+          { value: 'IMPORTED', label: 'Imported', count: imported.length, color: 'var(--ok)' },
+          { value: 'SKIPPED', label: 'Not ticked', count: count('SKIPPED'), color: 'var(--muted)' },
+          { value: 'ERROR', label: 'Errors', count: errorRows, color: 'var(--err)' },
+        ];
   const downloadErrors = () => downloadCsv(`${spec.fileSlug}-import-errors-${today()}.csv`, spec.errorReportCsv(results, sourceRows));
 
   return (
@@ -476,52 +547,40 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
       </Button>
       <PageHeader title={spec.title} subtitle={spec.subtitle} />
 
-      <Stepper activeStep={step === 2 ? 3 : step + 1} alternativeLabel sx={{ mb: 3 }}>
-        {STEPS.map((label) => (
-          <Step key={label}>
-            <StepLabel>{label}</StepLabel>
-          </Step>
-        ))}
-      </Stepper>
+      <Card variant="outlined" sx={{ borderRadius: 3, px: { xs: 1, sm: 2 }, py: 1.75, mb: 2.5 }}>
+        <Stepper activeStep={step === 2 ? 3 : step} alternativeLabel>
+          {STEPS.map((st, i) => (
+            <Step key={st.label}>
+              <StepLabel
+                optional={
+                  i === 0 && fileName ? (
+                    <Typography
+                      variant="caption"
+                      title={fileName}
+                      sx={{ display: 'block', textAlign: 'center', fontWeight: 600, color: 'success.main', maxWidth: 260, mx: 'auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    >
+                      {fileName}
+                    </Typography>
+                  ) : (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center' }}>
+                      {st.caption}
+                    </Typography>
+                  )
+                }
+              >
+                {st.label}
+              </StepLabel>
+            </Step>
+          ))}
+        </Stepper>
+      </Card>
 
-      {/* ── 1 · Template + upload ───────────────────────────────────────── */}
+      {/* ── 1 · Upload + template ───────────────────────────────────────── */}
       {step === 0 ? (
         <Grid container spacing={2.5}>
-          <Grid size={{ xs: 12, md: 7 }}>
-            <StepCard number={1} title="Start from the template" description={spec.templateDescription}>
-              <Button
-                variant="outlined"
-                startIcon={<FileDownloadOutlinedIcon />}
-                onClick={() => downloadCsv(`${spec.fileSlug}-import-template.csv`, spec.templateCsv())}
-                sx={{ mb: 2 }}
-              >
-                Download template
-              </Button>
-              <Table size="small" sx={{ '& td': { py: 0.75, borderColor: 'divider' } }}>
-                <TableBody>
-                  {spec.columns.map((c) => (
-                    <TableRow key={c.header}>
-                      <TableCell sx={{ width: 170, whiteSpace: 'nowrap' }}>
-                        <Box component="code" sx={{ fontWeight: 600, fontSize: 12.5 }}>
-                          {c.header}
-                        </Box>
-                        {c.required ? (
-                          <Box component="span" sx={{ color: 'error.main' }}>
-                            {' '}*
-                          </Box>
-                        ) : null}
-                      </TableCell>
-                      <TableCell sx={{ color: 'text.secondary', fontSize: 13 }}>{c.hint || '—'}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </StepCard>
-          </Grid>
-
-          <Grid size={{ xs: 12, md: 5 }}>
+          <Grid size={{ xs: 12, md: 8 }} sx={{ display: 'flex' }}>
             <StepCard
-              number={2}
+              number={1}
               title="Upload your file"
               description={`A .csv file of up to ${MAX_IMPORT_ROWS} rows (1 MB). In Excel: File › Save As › CSV UTF-8.`}
             >
@@ -538,28 +597,37 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
                   checkFile(e.dataTransfer.files?.[0]);
                 }}
                 sx={{
-                  py: 6,
+                  py: { xs: 5, md: 6 },
                   px: 2,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   textAlign: 'center',
-                  gap: 1,
+                  gap: 1.25,
                   borderRadius: 3,
                   border: '2px dashed',
                   borderColor: fileError ? 'error.main' : dragging ? 'success.main' : 'divider',
-                  bgcolor: dragging ? 'var(--ok-bg)' : 'transparent',
+                  bgcolor: dragging ? 'var(--ok-bg)' : 'var(--card2)',
                   color: dragging ? 'success.main' : 'text.secondary',
                   cursor: importNotes.isPending ? 'progress' : 'pointer',
                   transition: 'all .15s ease',
                   '&:hover': { borderColor: 'success.main', color: 'success.main', bgcolor: 'var(--ok-bg)' },
                 }}
               >
-                <UploadFileIcon sx={{ fontSize: 40 }} />
-                <Typography variant="body1" sx={{ fontWeight: 700 }}>
-                  {importNotes.isPending ? 'Checking the file…' : 'Drop your CSV here, or choose a file'}
+                <Box sx={{ width: 56, height: 56, borderRadius: '50%', bgcolor: 'var(--card)', display: 'grid', placeItems: 'center', boxShadow: 'var(--shadow)' }}>
+                  <UploadFileIcon sx={{ fontSize: 28 }} />
+                </Box>
+                <Typography sx={{ fontWeight: 700, fontSize: 16, color: 'text.primary' }}>
+                  {importNotes.isPending ? 'Checking the file…' : 'Drop your CSV here'}
                 </Typography>
-                <Typography variant="caption">Nothing is saved at this step</Typography>
+                <Typography variant="body2">
+                  or{' '}
+                  <Box component="span" sx={{ color: 'success.main', fontWeight: 600, textDecoration: 'underline' }}>
+                    choose a file
+                  </Box>{' '}
+                  · nothing is saved at this step
+                </Typography>
                 <input
                   type="file"
                   hidden
@@ -578,6 +646,67 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
                 </Alert>
               ) : null}
             </StepCard>
+          </Grid>
+
+          <Grid size={{ xs: 12, md: 4 }} sx={{ display: 'flex' }}>
+            <StepCard number={2} title="Use the template" description={spec.templateDescription}>
+              <Button
+                variant="outlined"
+                startIcon={<FileDownloadOutlinedIcon />}
+                onClick={() => downloadCsv(`${spec.fileSlug}-import-template.csv`, spec.templateCsv())}
+                sx={{ alignSelf: 'flex-start' }}
+              >
+                Download template
+              </Button>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 1.5 }}>
+                Fill it in Excel, keep the header row, and save it as CSV UTF-8. Any extra column is ignored.
+              </Typography>
+            </StepCard>
+          </Grid>
+
+          <Grid size={12}>
+            <Card variant="outlined" sx={{ borderRadius: 3, px: { xs: 2.25, sm: 2.75 }, py: 2.25 }}>
+                  <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
+                    <Typography sx={OVERLINE_SX}>{allColumns ? `All ${spec.columns.length} columns` : 'Required columns'}</Typography>
+                    <Button
+                      size="small"
+                      color="inherit"
+                      onClick={() => setAllColumns((v) => !v)}
+                      aria-expanded={allColumns}
+                      endIcon={<ExpandMoreIcon sx={{ transform: allColumns ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />}
+                      sx={{ color: 'text.secondary', py: 0 }}
+                    >
+                      {allColumns ? 'Show required only' : `View all ${spec.columns.length} columns`}
+                    </Button>
+                  </Stack>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }, gap: 1 }}>
+                    {spec.columns
+                      .filter((c) => allColumns || c.required)
+                      .map((c) => (
+                        <Stack key={c.header} direction="row" spacing={1.25} sx={{ alignItems: 'baseline' }}>
+                          <Box
+                            component="code"
+                            sx={{ fontSize: 12, fontWeight: 600, px: 1, py: 0.3, borderRadius: 1.5, bgcolor: 'var(--card2)', border: '1px solid', borderColor: 'divider', flexShrink: 0 }}
+                          >
+                            {c.header}
+                            {allColumns && c.required ? (
+                              <Box component="span" sx={{ color: 'error.main' }}>
+                                {' '}*
+                              </Box>
+                            ) : null}
+                          </Box>
+                          <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12.5 }}>
+                            {c.hint || '—'}
+                          </Typography>
+                        </Stack>
+                      ))}
+                  </Box>
+                  {allColumns ? (
+                    <Typography variant="caption" color="text.secondary" sx={{ mt: 1.5, display: 'block' }}>
+                      <Box component="span" sx={{ color: 'error.main' }}>*</Box> required — any other column in the file is ignored.
+                    </Typography>
+                  ) : null}
+            </Card>
           </Grid>
         </Grid>
       ) : null}
@@ -613,41 +742,64 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
             </Alert>
           ) : null}
 
-          <Card variant="outlined" sx={{ borderRadius: 3, p: 1.5 }}>
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ alignItems: { md: 'center' } }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap title={fileName}>
-                  {fileName}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {results.length} rows{' '}
-                  {step === 1 ? '· fix a row with ✎ and it is checked again · rows with errors are left out · possible duplicates are unticked' : ''}
-                </Typography>
-              </Box>
-              <ToggleButtonGroup exclusive size="small" value={show} onChange={(_, v) => v && setShow(v)} aria-label="Show rows">
-                <ToggleButton value="ALL" sx={{ textTransform: 'none', fontWeight: 600 }}>
-                  All {results.length}
-                </ToggleButton>
-                {step === 1 ? (
-                  <ToggleButton value="READY" sx={{ textTransform: 'none', fontWeight: 600, color: 'success.main' }}>
-                    Ready {count('READY')}
-                  </ToggleButton>
-                ) : (
-                  <ToggleButton value="IMPORTED" sx={{ textTransform: 'none', fontWeight: 600, color: 'success.main' }}>
-                    Imported {imported.length}
-                  </ToggleButton>
-                )}
-                {step === 1 ? (
-                  <ToggleButton value="WARNING" sx={{ textTransform: 'none', fontWeight: 600, color: 'warning.main' }}>
-                    To check {count('WARNING')}
-                  </ToggleButton>
-                ) : null}
-                <ToggleButton value="ERROR" sx={{ textTransform: 'none', fontWeight: 600, color: 'error.main' }}>
-                  Errors {errorRows}
-                </ToggleButton>
-              </ToggleButtonGroup>
-            </Stack>
+          <Card variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' } }}>
+              {filters.map((f, i) => {
+                const active = show === f.value;
+                return (
+                  <ButtonBase
+                    key={f.value}
+                    onClick={() => setShow(f.value)}
+                    aria-pressed={active}
+                    sx={{
+                      display: 'block',
+                      textAlign: 'left',
+                      px: 2.5,
+                      py: 1.75,
+                      borderLeft: { md: i ? '1px solid var(--line)' : 'none' },
+                      borderTop: { xs: i > 1 ? '1px solid var(--line)' : 'none', md: 'none' },
+                      bgcolor: active ? 'var(--card2)' : 'transparent',
+                      boxShadow: active ? `inset 0 -3px 0 ${f.color || 'var(--ink)'}` : 'none',
+                      '&:hover': { bgcolor: 'var(--card2)' },
+                    }}
+                  >
+                    <Typography sx={OVERLINE_SX}>{f.label}</Typography>
+                    <Typography sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.3, color: f.count ? f.color || 'text.primary' : 'text.disabled' }}>
+                      {f.count}
+                    </Typography>
+                  </ButtonBase>
+                );
+              })}
+            </Box>
           </Card>
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
+            <TextField
+              size="small"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search rows…"
+              sx={{ width: { xs: '100%', sm: 320 } }}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon fontSize="small" />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+            <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
+              Showing {shownRows.length} of {results.length} rows
+            </Typography>
+            <Box sx={{ flex: 1 }} />
+            {step === 1 ? (
+              <Typography variant="caption" color="text.secondary" sx={{ textAlign: { sm: 'right' } }}>
+                Fix a row with ✎ and it is checked again · errors are left out · possible duplicates are unticked
+              </Typography>
+            ) : null}
+          </Stack>
 
           <RowsTable
             spec={spec}
@@ -655,10 +807,11 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
             selectable={step === 1}
             selected={selected}
             onToggle={toggle}
+            onToggleAll={toggleAll}
             onOpenNote={(path) => navigate(path)}
             editing={editing}
             edited={edited}
-            sourceByRow={new Map(sourceRows.map((r) => [r.rowNumber, r]))}
+            sourceByRow={sourceByRow}
             saving={importNotes.isPending}
             onEdit={setEditing}
             onSaveRow={saveRow}
@@ -666,7 +819,7 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
           {fileError && step === 1 ? <Alert severity="error">{fileError}</Alert> : null}
           {!shownRows.length ? (
             <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
-              No rows with this status.
+              {q ? 'No rows match the search.' : 'No rows with this status.'}
             </Typography>
           ) : null}
 
@@ -691,6 +844,17 @@ export function CsvImportPage({ spec, importNotes, initialRows }) {
               boxShadow: 'var(--shadow)',
             }}
           >
+            {step === 1 ? (
+              <Box sx={{ mr: 1 }}>
+                <Typography sx={{ fontWeight: 700, fontSize: 14 }}>
+                  {selected.size} of {results.length} rows ticked
+                  {!spec.hideAmount && selected.size ? ` · ${formatInrExact(selectedTotal)}` : ''}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Only ticked rows are imported
+                </Typography>
+              </Box>
+            ) : null}
             {errorRows ? (
               <Button startIcon={<FileDownloadOutlinedIcon />} onClick={downloadErrors}>
                 Download rows with errors

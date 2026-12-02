@@ -1,6 +1,6 @@
 package com.ngo.finance.funding.dto;
 
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;

@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ngo.finance.donor.repository.StateRepository;
+import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.employee.dto.request.CreateEmployeeRequest;
 import com.ngo.finance.masters.designation.entity.Designation;
 import com.ngo.finance.masters.designation.repository.DesignationRepository;

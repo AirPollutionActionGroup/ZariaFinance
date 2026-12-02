@@ -2,8 +2,8 @@ package com.ngo.finance.organizationRegister.service.impl;
 
 import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.common.exception.ValidationException;
-import com.ngo.finance.donor.repository.CityRepository;
-import com.ngo.finance.donor.repository.StateRepository;
+import com.ngo.finance.geography.repository.CityRepository;
+import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.organizationRegister.dto.request.CreateOrganizationRequest;
 import com.ngo.finance.organizationRegister.dto.request.UpdateOrganizationRequest;
 import com.ngo.finance.organizationRegister.dto.response.OrganizationResponse;

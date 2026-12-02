@@ -13,7 +13,7 @@ import { isBudgetValid, validateBudget } from '../lib/budgetMath.js';
 import { isFinancialYearLabel } from '../lib/financialYear.js';
 import { SearchableSelect } from '../../../components/SearchableSelect.jsx';
 import { useProgrammes } from '../../donor-management/hooks/useProgrammes.js';
-import { geographyService } from '../../donor-management/services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import {
   BUDGET_STATUS,
   BUDGET_TYPE,

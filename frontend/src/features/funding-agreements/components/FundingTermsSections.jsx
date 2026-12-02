@@ -224,10 +224,10 @@ function TimelineDot({ index, status }) {
 }
 
 /** One instalment on the timeline: when, how much, on what condition, and where it stands. */
-function InstalmentRow({ index, count, instalment, total, got, hasAgreement, last, fx }) {
+function InstalmentRow({ index, count, instalment, total, got, hasAgreement, terminated, last, fx }) {
   const expected = Number(instalment.amountCriteria) || 0;
   const share = pct(expected, Number(total) || 0);
-  const status = trancheStatus({ expected, received: got?.amount || 0, expectedDate: instalment.expectedReleaseDate, hasAgreement });
+  const status = trancheStatus({ expected, received: got?.amount || 0, expectedDate: instalment.expectedReleaseDate, hasAgreement, terminated });
   const criteria = instalment.criteria || [];
   const when = instalment.expectedReleaseDate ? relativeDay(instalment.expectedReleaseDate) : null;
   const foreign = fx && instalment.foreignAmount != null ? `${fx} ${Number(instalment.foreignAmount).toLocaleString('en-IN')}` : null;
@@ -357,7 +357,7 @@ function Legend({ color, label, value }) {
   );
 }
 
-export function PaymentSchedule({ profile, receivedByTranche = {}, hasAgreement = true }) {
+export function PaymentSchedule({ profile, receivedByTranche = {}, hasAgreement = true, terminated = false }) {
   const rule = profile.disbursementRules[0];
   const instalments = rule ? instalmentsOf(rule) : [];
   const lump = rule ? isLumpSum(rule) : false;
@@ -409,6 +409,7 @@ export function PaymentSchedule({ profile, receivedByTranche = {}, hasAgreement 
                   total={rule.totalAmount}
                   got={receivedByTranche[String(instalment.id)]}
                   hasAgreement={hasAgreement}
+                  terminated={terminated}
                   last={index === instalments.length - 1}
                   fx={fx}
                 />

@@ -8,12 +8,14 @@ export function daysFromToday(isoDate) {
 
 /**
  * Where a tranche stands: received in full, partly, overdue, due within 30
- * days, or later. Before the agreement exists nothing is expected yet.
+ * days, or later. Before the agreement exists nothing is expected yet; once it
+ * is terminated, what hasn't come in is written off, not overdue.
  * Returns { key, label, tone } — tone is a StatusChip tone.
  */
-export function trancheStatus({ expected, received = 0, expectedDate, hasAgreement = true }) {
+export function trancheStatus({ expected, received = 0, expectedDate, hasAgreement = true, terminated = false }) {
   if (!hasAgreement) return { key: 'waiting', label: 'Awaiting agreement', tone: 'neutral' };
   if (expected > 0 && received >= expected) return { key: 'received', label: 'Received', tone: 'success' };
+  if (terminated) return { key: 'writtenoff', label: received > 0 ? 'Rest written off' : 'Written off', tone: 'neutral' };
   if (received > 0) return { key: 'partial', label: 'Part received', tone: 'warning' };
   const days = daysFromToday(expectedDate);
   if (days == null) return { key: 'nodate', label: 'No date', tone: 'neutral' };

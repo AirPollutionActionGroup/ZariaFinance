@@ -1,7 +1,7 @@
 package com.ngo.finance.funding.service;
 
-import com.ngo.finance.donor.dto.response.FundProfileResponse;
-import com.ngo.finance.donor.dto.response.GrantDetailsResponse;
+import com.ngo.finance.funding.dto.FundProfileResponse;
+import com.ngo.finance.funding.dto.GrantDetailsResponse;
 import com.ngo.finance.funding.dto.FundingHistoryEntry;
 import com.ngo.finance.funding.entity.FundingChangeLog;
 import com.ngo.finance.funding.enums.FundingChangeAction;

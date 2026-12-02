@@ -1,4 +1,4 @@
-import { GeographyFields } from './GeographyFields.jsx';
+import { GeographyFields } from '../../geography/components/GeographyFields.jsx';
 import { DonorContactsField } from './DonorContactsField.jsx';
 import { Alert, Button, Card, CardContent, Grid, Stack, TextField, Typography } from '@mui/material';
 import { useForm } from 'react-hook-form';
@@ -10,7 +10,7 @@ import { FUND_SOURCE_DOMICILE, toOptions } from '../constants.js';
 import { documentTypeAppliesTo, documentTypeService, requiredDocumentTypes } from '../../masters/services/documentTypeService.js';
 import { donorService } from '../services/donorService.js';
 import { useState, useEffect } from 'react';
-import { geographyService } from '../services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import { donorTypeService } from '../services/donorTypeService.js';
 
 /*
