@@ -11,8 +11,6 @@ export const GEOGRAPHY_LEVELS = {
   countries: {
     noun: 'country',
     plural: 'countries',
-    codeRequired: true,
-    codeHint: 'Short code, e.g. FR — unique',
     childHeader: 'States',
     namePlaceholder: 'e.g. France',
   },
@@ -20,8 +18,6 @@ export const GEOGRAPHY_LEVELS = {
     noun: 'state',
     plural: 'states',
     parent: 'country',
-    codeRequired: true,
-    codeHint: 'Short code, e.g. MH — unique across all countries',
     childHeader: 'Districts',
     namePlaceholder: 'e.g. Maharashtra',
   },
@@ -29,7 +25,6 @@ export const GEOGRAPHY_LEVELS = {
     noun: 'district',
     plural: 'districts',
     parent: 'state',
-    codeHint: 'Leave blank for the next code under the state, e.g. MH-003',
     childHeader: 'Cities',
     namePlaceholder: 'e.g. Pune',
   },
@@ -37,7 +32,6 @@ export const GEOGRAPHY_LEVELS = {
     noun: 'city',
     plural: 'cities',
     parent: 'district',
-    codeHint: 'Leave blank for the next code under the district, e.g. MH-002-003',
     namePlaceholder: 'e.g. Pune City',
   },
 };
@@ -146,11 +140,10 @@ export function GeographyTab({ level, createOpen, onCreate, onCreateClose }) {
     e.preventDefault();
     const actor = user?.name || 'You';
     try {
-      if (editing) await updateEntry.mutateAsync({ id: editing.id, values: { name: form.name, code: form.code, actor } });
+      if (editing) await updateEntry.mutateAsync({ id: editing.id, values: { name: form.name, actor } });
       else {
         await createEntry.mutateAsync({
           name: form.name,
-          code: form.code,
           parentId: spec.parent ? form.parentId || null : null,
           active: form.status === 'ACTIVE',
           actor,
@@ -161,7 +154,7 @@ export function GeographyTab({ level, createOpen, onCreate, onCreateClose }) {
       // Shown in the dialog via saveError.
     }
   };
-  const canSave = form.name.trim() && (!spec.codeRequired || form.code.trim()) && (!spec.parent || editing || form.parentId);
+  const canSave = form.name.trim() && (!spec.parent || editing || form.parentId);
 
   const handleConfirmToggle = async () => {
     if (!toToggle) return;
@@ -336,16 +329,14 @@ export function GeographyTab({ level, createOpen, onCreate, onCreateClose }) {
                 autoFocus
                 slotProps={{ htmlInput: { maxLength: 255 } }}
               />
-              <TextField
-                label="Code"
-                value={form.code}
-                onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
-                required={spec.codeRequired}
-                fullWidth
-                size="small"
-                helperText={spec.codeHint}
-                slotProps={{ htmlInput: { maxLength: 10, style: { fontFamily: 'monospace' } } }}
-              />
+              {editing && form.code ? (
+                <Typography variant="body2" color="text.secondary">
+                  Code{' '}
+                  <Box component="code" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                    {form.code}
+                  </Box>
+                </Typography>
+              ) : null}
               {!editing ? (
                 <TextField
                   select
