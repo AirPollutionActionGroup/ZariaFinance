@@ -14,6 +14,7 @@ export const STAGE_KEY = Object.freeze({
   APPROVED: 'approved',
   ON_HOLD: 'onhold',
   COMPLETED: 'completed',
+  TERMINATED: 'terminated',
 });
 
 const blankToNull = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim());

@@ -172,6 +172,21 @@ describe('converting vouchers to note import rows', () => {
     expect(out.debit[0].warnings[0]).toMatch(/2 ledgers debited — booked on Rent/);
   });
 
+  it('a receipt can take its own donor fund, over the ledger mapping; without one it says so', () => {
+    const noDonor = convertVouchers(vouchers, MAPPINGS.filter((m) => m.kind !== 'RECEIPT'));
+    expect(noDonor.credit[0]).toMatchObject({ partyMapped: false, noDonor: true, overridden: false, missing: [] });
+    expect(noDonor.credit[0].row.donorCode).toBeNull();
+
+    const key = noDonor.credit[0].voucher.key;
+    const own = convertVouchers(vouchers, MAPPINGS, {
+      [key]: { donorCode: 'DNR-CD-005', fundProfileCode: 'FP-2026-024', trancheCode: 'FP-2026-024-T1', book: 'FC' },
+    });
+    expect(own.credit[0]).toMatchObject({ partyMapped: true, noDonor: false, overridden: true });
+    expect(own.credit[0].row).toMatchObject({ donorCode: 'DNR-CD-005', fundProfileCode: 'FP-2026-024', trancheCode: 'FP-2026-024-T1', book: 'FC' });
+    // The payment side isn't touched.
+    expect(own.debit[0].partyMapped).toBe(true);
+  });
+
   it('rows round-trip through the note import files', () => {
     const out = convertVouchers(vouchers, MAPPINGS);
     const debitRows = out.debit.map((e) => e.row);

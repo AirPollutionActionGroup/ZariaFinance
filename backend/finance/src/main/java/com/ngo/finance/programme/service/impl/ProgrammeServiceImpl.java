@@ -2,10 +2,10 @@ package com.ngo.finance.programme.service.impl;
 
 import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.common.exception.ValidationException;
-import com.ngo.finance.donor.entity.CityMaster;
-import com.ngo.finance.donor.entity.StateMaster;
-import com.ngo.finance.donor.repository.CityRepository;
-import com.ngo.finance.donor.repository.StateRepository;
+import com.ngo.finance.geography.entity.CityMaster;
+import com.ngo.finance.geography.entity.StateMaster;
+import com.ngo.finance.geography.repository.CityRepository;
+import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.programme.ProgrammeStatuses;
 import com.ngo.finance.programme.ProgrammeTypes;
 import com.ngo.finance.programme.dto.request.CreateProgrammeRequest;

@@ -1,8 +1,8 @@
 package com.ngo.finance.funding.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.ngo.finance.donor.dto.response.FundProfileResponse;
-import com.ngo.finance.donor.dto.response.GrantDetailsResponse;
+import com.ngo.finance.funding.dto.FundProfileResponse;
+import com.ngo.finance.funding.dto.GrantDetailsResponse;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -25,7 +25,8 @@ public class FundingResponse {
     private GrantDetailsResponse agreement;
 
     public static FundingResponse of(FundProfileResponse terms, GrantDetailsResponse agreement) {
-        FundingStage stage = FundingStage.of(agreement != null, agreement != null ? agreement.getIsApproved() : null);
+        FundingStage stage = FundingStage.of(agreement != null, agreement != null ? agreement.getIsApproved() : null,
+                agreement != null ? agreement.getStatus() : null);
         return FundingResponse.builder()
                 .id(terms.getId())
                 .stage(stage)

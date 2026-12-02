@@ -2,7 +2,7 @@ package com.ngo.finance.inflowbudget.service.impl;
 
 import com.ngo.finance.common.exception.DonorModuleException;
 import com.ngo.finance.common.exception.ResourceNotFoundException;
-import com.ngo.finance.donor.entity.DonorTrancheCriterion;
+import com.ngo.finance.funding.entity.DonorTrancheCriterion;
 import com.ngo.finance.inflowbudget.dto.response.InflowBudgetLineResponse;
 import com.ngo.finance.inflowbudget.mapper.InflowBudgetMapper;
 import com.ngo.finance.inflowbudget.repository.InflowBudgetLineRepository;

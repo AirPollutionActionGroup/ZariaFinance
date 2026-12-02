@@ -3,7 +3,7 @@ package com.ngo.finance.budget.entity;
 import com.ngo.finance.budget.enums.BudgetStatus;
 import com.ngo.finance.budget.enums.BudgetType;
 import com.ngo.finance.common.entity.AuditEntity;
-import com.ngo.finance.donor.entity.StateMaster;
+import com.ngo.finance.geography.entity.StateMaster;
 import com.ngo.finance.financialYear.entity.FinancialYear;
 import com.ngo.finance.programme.entity.Programme;
 import jakarta.persistence.CascadeType;

@@ -25,7 +25,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import { PageHeader, RhfTextField, RhfSelect } from '../../../shared/components/index.js';
-import { geographyService } from '../../donor-management/services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import { usePaymentModes } from '../../payment-mode/hooks/usePaymentModes.js';
 import { applyServerErrors } from '../../../lib/forms/applyServerErrors.js';
 import { useCreateVendor } from '../hooks/useVendors.js';

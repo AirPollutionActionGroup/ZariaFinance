@@ -29,7 +29,7 @@ import {
   organisationCreateSchema,
   organisationCreateDefaults,
 } from '../validation/organisationCreateSchema.js';
-import { geographyService } from '../../donor-management/services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import { useCreateOrganisation, useVerifyShortName } from '../hooks/useOrganisations.js';
 
 /** Lowercase letters only — mirrors the backend's shortName validation. */

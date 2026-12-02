@@ -71,7 +71,7 @@ function FundingHeader({ profile, grant, stage, donor, onAction }) {
     : dates.length
       ? `Payments ${formatDate(dates[0])}${dates.length > 1 ? ` → ${formatDate(dates[dates.length - 1])}` : ''}`
       : 'No dates yet';
-  const ends = grant?.endDate && stage !== 'completed' ? daysUntil(grant.endDate) : null;
+  const ends = grant?.endDate && !['completed', 'terminated'].includes(stage) ? daysUntil(grant.endDate) : null;
 
   return (
     <RecordHeader
@@ -139,11 +139,11 @@ function FundingHeader({ profile, grant, stage, donor, onAction }) {
 }
 
 /** Which status step is the main next one — shown as a button; the rest go under "More". */
-const PRIMARY_ORDER = ['approve', 'resume', 'activate', 'complete'];
+const PRIMARY_ORDER = ['approve', 'resume', 'reinstate', 'activate', 'complete'];
 
 /**
  * The status actions: one filled button for the natural next step, and the
- * others (hold, close) in a "More" menu — so a rare or final step like Close
+ * others (hold, close) in a "More" menu — so a rare or final step like Terminate
  * isn't one stray click away.
  */
 function StatusActions({ actions, onAction }) {
@@ -217,18 +217,19 @@ const ACTION_ICON = {
   approve: CheckCircleOutlineRoundedIcon,
   resume: PlayCircleOutlineRoundedIcon,
   activate: PlayCircleOutlineRoundedIcon,
+  reinstate: PlayCircleOutlineRoundedIcon,
   complete: TaskAltRoundedIcon,
   hold: PauseCircleOutlineRoundedIcon,
   close: BlockRoundedIcon,
 };
 const ACTION_HINT = {
   hold: 'Pause it for review',
-  close: 'Stop it — no more transactions',
+  close: 'End it early — no more transactions',
   complete: 'The grant has run its course',
 };
 
 /** The money at a glance, in full rupees: committed, received, still to come, spent and what is left to spend. */
-function MoneyStats({ committed, received, spent, debitCount, rule, receivedByTranche }) {
+function MoneyStats({ committed, received, spent, debitCount, rule, receivedByTranche, terminated = false }) {
   const total = Number(committed) || 0;
   const pctIn = total > 0 ? Math.round((received / total) * 100) : null;
   const open = (rule?.trancheCriteria || [])
@@ -245,11 +246,18 @@ function MoneyStats({ committed, received, spent, debitCount, rule, receivedByTr
       stats={[
         { label: 'Committed', value: formatInrExact(total), note: fc ? `${fc} · signed agreement` : 'Signed agreement' },
         { label: 'Received', value: formatInrExact(received), color: received > 0 ? 'success.main' : undefined, note: pctIn != null ? `${pctIn}% of committed` : null },
-        {
-          label: 'Still to receive',
-          value: formatInrExact(toCome),
-          note: next?.expectedReleaseDate ? `Next ${formatDate(next.expectedReleaseDate)} · ${formatInrExact(next.amountCriteria)}` : toCome > 0 ? 'No date set' : 'All received',
-        },
+        terminated
+          ? {
+              label: 'Written off',
+              value: formatInrExact(toCome),
+              color: toCome > 0 ? 'error.main' : undefined,
+              note: toCome > 0 ? 'Terminated — not coming in' : 'All received before terminating',
+            }
+          : {
+              label: 'Still to receive',
+              value: formatInrExact(toCome),
+              note: next?.expectedReleaseDate ? `Next ${formatDate(next.expectedReleaseDate)} · ${formatInrExact(next.amountCriteria)}` : toCome > 0 ? 'No date set' : 'All received',
+            },
         { label: 'Spent', value: formatInrExact(spent), color: spent > 0 ? 'error.main' : undefined, note: debitCount === 1 ? '1 debit note' : `${debitCount} debit notes` },
         { label: 'Available', value: formatInrExact(available), color: available < 0 ? 'error.main' : undefined, note: 'Received − spent' },
       ]}
@@ -384,6 +392,7 @@ export function FundingDetailPage() {
           debitCount={money.transactions.filter((t) => t.type === 'DEBIT').length}
           rule={profile.disbursementRules?.[0]}
           receivedByTranche={money.receivedByTranche}
+          terminated={stage === 'terminated'}
         />
       ) : (
         <NoAgreementCallout profileId={profile.id} />
@@ -412,11 +421,12 @@ export function FundingDetailPage() {
           receivedByTranche={money.receivedByTranche}
           historyQuery={historyQuery}
           onShowHistory={() => setTab('history')}
+          terminated={stage === 'terminated'}
         />
       ) : null}
       {activeTab === 'rules' ? (
         <>
-          <PaymentSchedule profile={profile} receivedByTranche={money.receivedByTranche} hasAgreement={Boolean(grant)} />
+          <PaymentSchedule profile={profile} receivedByTranche={money.receivedByTranche} hasAgreement={Boolean(grant)} terminated={stage === 'terminated'} />
           <SpendingRules profile={profile} />
         </>
       ) : null}

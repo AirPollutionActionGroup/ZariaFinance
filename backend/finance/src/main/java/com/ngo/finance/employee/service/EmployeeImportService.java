@@ -1,9 +1,9 @@
 package com.ngo.finance.employee.service;
 
-import com.ngo.finance.donor.entity.CityMaster;
-import com.ngo.finance.donor.entity.StateMaster;
-import com.ngo.finance.donor.repository.CityRepository;
-import com.ngo.finance.donor.repository.StateRepository;
+import com.ngo.finance.geography.entity.CityMaster;
+import com.ngo.finance.geography.entity.StateMaster;
+import com.ngo.finance.geography.repository.CityRepository;
+import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.employee.EmployeeStatuses;
 import com.ngo.finance.employee.dto.request.CreateEmployeeRequest;
 import com.ngo.finance.employee.dto.request.EmployeeImportRequest;

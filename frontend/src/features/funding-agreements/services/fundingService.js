@@ -28,7 +28,8 @@ export const fundingService = {
    */
   async statusStep(id, step, { remarks, approvedBy } = {}, actor) {
     const payload = step === 'approve' ? { approvedBy, remarks } : step === 'hold' ? { remarks } : undefined;
-    await fundingApi.statusStep(id, step, payload, actor);
+    // Reinstating a terminated agreement is the activate step.
+    await fundingApi.statusStep(id, step === 'reinstate' ? 'activate' : step, payload, actor);
   },
   /** The record's change history, newest first. */
   async history(id) {

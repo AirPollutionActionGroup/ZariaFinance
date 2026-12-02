@@ -1,8 +1,8 @@
 package com.ngo.finance.organizationRegister.entity;
 
 import com.ngo.finance.common.entity.AuditEntity;
-import com.ngo.finance.donor.entity.CityMaster;
-import com.ngo.finance.donor.entity.StateMaster;
+import com.ngo.finance.geography.entity.CityMaster;
+import com.ngo.finance.geography.entity.StateMaster;
 import com.ngo.finance.organizationRegister.enums.OrganizationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

@@ -127,7 +127,7 @@ export function FundingListPage() {
     setFyFilter('all');
   };
 
-  const endingSoon = all.filter((r) => r.daysLeft != null && r.daysLeft >= 0 && r.daysLeft <= ENDING_SOON_DAYS && r.stage !== 'completed');
+  const endingSoon = all.filter((r) => r.daysLeft != null && r.daysLeft >= 0 && r.daysLeft <= ENDING_SOON_DAYS && !['completed', 'terminated'].includes(r.stage));
 
   // Export exactly what is shown.
   const fileTag = asAt.toLocaleDateString('en-CA');
@@ -219,8 +219,8 @@ export function FundingListPage() {
       sortValue: (row) => row.endDate,
       render: (row) => {
         if (!row.startDate) return <Typography variant="caption" color="text.disabled">Set on agreement</Typography>;
-        const soon = row.daysLeft != null && row.daysLeft >= 0 && row.daysLeft <= ENDING_SOON_DAYS && row.stage !== 'completed';
-        const ended = row.daysLeft != null && row.daysLeft < 0 && row.stage !== 'completed';
+        const soon = row.daysLeft != null && row.daysLeft >= 0 && row.daysLeft <= ENDING_SOON_DAYS && !['completed', 'terminated'].includes(row.stage);
+        const ended = row.daysLeft != null && row.daysLeft < 0 && !['completed', 'terminated'].includes(row.stage);
         return (
           <Box sx={{ whiteSpace: 'nowrap' }}>
             <Typography variant="body2" sx={{ lineHeight: 1.35 }}>{formatDate(row.startDate)}</Typography>

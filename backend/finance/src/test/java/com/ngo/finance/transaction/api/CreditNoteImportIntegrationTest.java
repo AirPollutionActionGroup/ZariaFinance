@@ -11,16 +11,16 @@ import com.ngo.finance.bankDetails.entity.BankDetail;
 import com.ngo.finance.bankDetails.repository.BankDetailRepository;
 import com.ngo.finance.common.enums.ContributionType;
 import com.ngo.finance.common.enums.FundSourceDomicile;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.DisbursementRuleItem;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.ReleaseCriterionItem;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.TrancheCriterionItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.DisbursementRuleItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.ReleaseCriterionItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.donor.enums.CriterionType;
-import com.ngo.finance.donor.enums.DisbursementType;
-import com.ngo.finance.donor.enums.FundClass;
-import com.ngo.finance.donor.enums.FundMode;
-import com.ngo.finance.donor.enums.FxRateSource;
+import com.ngo.finance.funding.enums.CriterionType;
+import com.ngo.finance.funding.enums.DisbursementType;
+import com.ngo.finance.common.enums.FundClass;
+import com.ngo.finance.common.enums.FundMode;
+import com.ngo.finance.funding.enums.FxRateSource;
 import com.ngo.finance.donor.repository.DonorRepository;
 import com.ngo.finance.funding.dto.FundingRequest;
 import com.ngo.finance.masters.donortype.repository.DonorTypeMasterRepository;
@@ -224,6 +224,16 @@ public class CreditNoteImportIntegrationTest {
         var lcNote = creditNoteRepository.findByNoteCode(row(res, 2).path("noteCode").asText()).orElseThrow();
         assertThat(lcNote.getDisbursementType()).isEqualTo("Lump Sum");
         assertThat(lcNote.getFundProfileName()).startsWith(lumpFund);
+    }
+
+    @Test
+    @WithMockUser
+    void testReceiptWithoutDonorIsFlaggedButImportable() throws Exception {
+        JsonNode dry = send(true, null, Row.builder().rowNumber(2).date("2026-11-20").book("LC").amountInr("500")
+                .receivedVia(mode).reference("UTR-NODONOR").build());
+        assertThat(row(dry, 2).path("status").asText()).isEqualTo("WARNING");
+        assertThat(row(dry, 2).path("warnings").toString()).contains("No donor fund");
+        assertThat(row(dry, 2).path("errors").size()).isZero();
     }
 
     @Test

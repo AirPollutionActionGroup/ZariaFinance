@@ -6,15 +6,15 @@ import com.ngo.finance.bankDetails.entity.BankDetail;
 import com.ngo.finance.bankDetails.repository.BankDetailRepository;
 import com.ngo.finance.common.enums.ContributionType;
 import com.ngo.finance.donor.FundingClassifier;
-import com.ngo.finance.donor.entity.DonorDisbursementRule;
-import com.ngo.finance.donor.entity.DonorFundProfile;
+import com.ngo.finance.funding.entity.DonorDisbursementRule;
+import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.donor.entity.DonorTrancheCriterion;
-import com.ngo.finance.donor.entity.ForeignAmount;
-import com.ngo.finance.donor.enums.DisbursementType;
-import com.ngo.finance.donor.repository.DonorFundProfileRepository;
+import com.ngo.finance.funding.entity.DonorTrancheCriterion;
+import com.ngo.finance.funding.entity.ForeignAmount;
+import com.ngo.finance.funding.enums.DisbursementType;
+import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.donor.repository.DonorRepository;
-import com.ngo.finance.donor.repository.GrantRepository;
+import com.ngo.finance.funding.repository.GrantRepository;
 import com.ngo.finance.inflowbudget.dto.response.InflowBudgetLineResponse;
 import com.ngo.finance.inflowbudget.repository.InflowBudgetLineRepository;
 import com.ngo.finance.inflowbudget.service.InflowBudgetService;
@@ -278,6 +278,11 @@ public class CreditNoteImportService {
 
         if (!errors.isEmpty()) {
             return new Checked(result, null);
+        }
+
+        // No donor fund: allowed (a general receipt), but say so — it counts towards no fund or tranche.
+        if (donor == null) {
+            result.getWarnings().add("No donor fund — this receipt won't be credited to any fund or tranche");
         }
 
         // More than is still outstanding on the line? A warning, not an error.

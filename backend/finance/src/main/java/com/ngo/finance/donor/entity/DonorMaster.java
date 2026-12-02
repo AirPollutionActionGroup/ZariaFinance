@@ -1,5 +1,8 @@
 package com.ngo.finance.donor.entity;
 
+import com.ngo.finance.geography.entity.CityMaster;
+import com.ngo.finance.geography.entity.CountryMaster;
+import com.ngo.finance.geography.entity.StateMaster;
 import com.ngo.finance.common.entity.AuditEntity;
 import com.ngo.finance.common.enums.ContributionType;
 import com.ngo.finance.common.enums.FundSourceDomicile;

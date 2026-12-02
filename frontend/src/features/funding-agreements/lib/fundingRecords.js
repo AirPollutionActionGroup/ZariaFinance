@@ -3,6 +3,7 @@
  * on it, worked with as one record through its whole life:
  *
  *   Terms (profile only) → Pending approval → Approved → On hold → Completed
+ *   (Terminated: ended early, off that path — can be reinstated)
  *
  * The server joins the two and works out the stage (GET /api/v1/funding); this
  * module holds the stage metadata and the pure helpers the pages share.
@@ -51,6 +52,15 @@ export const STAGES = Object.freeze([
     color: 'var(--info)',
     approval: 4,
   },
+  {
+    key: 'terminated',
+    label: 'Terminated',
+    hint: 'Agreement ended early — no more transactions; reinstate to resume',
+    tone: 'error',
+    color: 'var(--err)',
+    approval: null,
+    offPath: true,
+  },
 ]);
 
 export const STAGE_BY_KEY = Object.freeze(Object.fromEntries(STAGES.map((s) => [s.key, s])));
@@ -58,11 +68,13 @@ export const STAGE_BY_KEY = Object.freeze(Object.fromEntries(STAGES.map((s) => [
 /**
  * The agreement's status steps open to it now (PATCH /funding/{id}/<step>).
  * isApproved: 1 approved · 2 pending · 3 on hold · 4 completed (terminal);
- * isActive false = closed (only re-activating is open, once approved).
+ * isActive false on an approved agreement = terminated — only reinstating is open.
  */
 export function agreementActions(isApproved, isActive) {
+  // Terminated (inactive, not completed): only reinstating is open, whatever its approval.
+  if (isActive === false && isApproved != null && isApproved !== 4) return ['reinstate'];
   if (isApproved === 2) return ['approve'];
-  if (isApproved === 1) return isActive ? ['hold', 'complete', 'close'] : ['activate'];
+  if (isApproved === 1) return isActive ? ['hold', 'complete', 'close'] : ['reinstate'];
   if (isApproved === 3) return ['resume'];
   return [];
 }

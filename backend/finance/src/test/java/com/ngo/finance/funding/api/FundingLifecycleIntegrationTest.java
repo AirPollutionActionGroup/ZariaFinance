@@ -9,22 +9,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ngo.finance.donor.enums.FundMode;
-import com.ngo.finance.donor.dto.request.ApproveGrantRequest;
-import com.ngo.finance.donor.dto.request.CreateGrantRequest;
-import com.ngo.finance.donor.dto.request.GrantRemarksRequest;
-import com.ngo.finance.donor.entity.DonorDisbursementRule;
-import com.ngo.finance.donor.entity.DonorFundProfile;
+import com.ngo.finance.common.enums.FundMode;
+import com.ngo.finance.funding.dto.ApproveGrantRequest;
+import com.ngo.finance.funding.dto.CreateGrantRequest;
+import com.ngo.finance.funding.dto.GrantRemarksRequest;
+import com.ngo.finance.funding.entity.DonorDisbursementRule;
+import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.donor.entity.DonorReleaseCriteria;
-import com.ngo.finance.donor.entity.DonorTrancheCriterion;
-import com.ngo.finance.donor.enums.CriterionType;
-import com.ngo.finance.donor.enums.DisbursementType;
-import com.ngo.finance.donor.enums.FundClass;
-import com.ngo.finance.donor.enums.GrantStatus;
-import com.ngo.finance.donor.repository.DonorFundProfileRepository;
+import com.ngo.finance.funding.entity.DonorReleaseCriteria;
+import com.ngo.finance.funding.entity.DonorTrancheCriterion;
+import com.ngo.finance.funding.enums.CriterionType;
+import com.ngo.finance.funding.enums.DisbursementType;
+import com.ngo.finance.common.enums.FundClass;
+import com.ngo.finance.funding.enums.GrantStatus;
+import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.donor.repository.DonorRepository;
-import com.ngo.finance.donor.service.GrantService;
+import com.ngo.finance.funding.service.GrantService;
 import com.ngo.finance.masters.donortype.repository.DonorTypeMasterRepository;
 import com.ngo.finance.programme.entity.Programme;
 import com.ngo.finance.programme.repository.ProgrammeRepository;
@@ -293,17 +293,23 @@ public class FundingLifecycleIntegrationTest {
                 .andExpect(jsonPath("$.agreement.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.agreement.isActive").value(false));
 
-        // activate: blocked while still pending (never approved) — guarded no-op.
+        // A terminated agreement shows as TERMINATED and takes no other step until reinstated.
+        mockMvc.perform(get("/api/v1/funding/{id}", pid))
+                .andExpect(jsonPath("$.stage").value("TERMINATED"))
+                .andExpect(jsonPath("$.stageLabel").value("Terminated"));
+        mockMvc.perform(patch("/api/v1/funding/{id}/approve", pid).with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        // activate reinstates it — even while still pending — back to its approval stage.
         mockMvc.perform(patch("/api/v1/funding/{id}/activate", pid).with(csrf()))
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/funding/{id}", pid))
-                .andExpect(jsonPath("$.agreement.status").value("CANCELLED"))
-                .andExpect(jsonPath("$.agreement.isActive").value(false));
+                .andExpect(jsonPath("$.stage").value("PENDING"))
+                .andExpect(jsonPath("$.agreement.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.agreement.isActive").value(true));
 
-        // Once approved, activate succeeds.
+        // And then it can be approved as usual.
         mockMvc.perform(patch("/api/v1/funding/{id}/approve", pid).with(csrf()))
-                .andExpect(status().isNoContent());
-        mockMvc.perform(patch("/api/v1/funding/{id}/activate", pid).with(csrf()))
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/funding/{id}", pid))
                 .andExpect(jsonPath("$.agreement.status").value("ACTIVE"))

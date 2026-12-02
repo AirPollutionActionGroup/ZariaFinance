@@ -1,17 +1,17 @@
 package com.ngo.finance.funding.validator;
 
-import com.ngo.finance.donor.enums.FundClass;
-import com.ngo.finance.donor.enums.FundMode;
+import com.ngo.finance.common.enums.FundClass;
+import com.ngo.finance.common.enums.FundMode;
 import com.ngo.finance.common.enums.FundSourceDomicile;
 import com.ngo.finance.common.exception.ValidationException;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.DisbursementRuleItem;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.TrancheCriterionItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.DisbursementRuleItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.donor.entity.GrantAgreement;
-import com.ngo.finance.donor.enums.DisbursementType;
-import com.ngo.finance.donor.repository.CityRepository;
-import com.ngo.finance.donor.entity.DonorFundProfile;
+import com.ngo.finance.funding.entity.GrantAgreement;
+import com.ngo.finance.funding.enums.DisbursementType;
+import com.ngo.finance.geography.repository.CityRepository;
+import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.transaction.entity.CreditNote;
 import com.ngo.finance.transaction.repository.CreditNoteRepository;
 import com.ngo.finance.funding.dto.FundingRequest;
@@ -270,7 +270,7 @@ public class FundingValidator {
         }
         for (int u = 0; u < terms.getUtilisationRules().size(); u++) {
             var rule = terms.getUtilisationRules().get(u);
-            if (rule.getRuleType() != com.ngo.finance.donor.enums.RestrictionRuleType.BUDGET_LINE) {
+            if (rule.getRuleType() != com.ngo.finance.funding.enums.RestrictionRuleType.BUDGET_LINE) {
                 continue;
             }
             String base = "terms.utilisationRules." + u + ".";

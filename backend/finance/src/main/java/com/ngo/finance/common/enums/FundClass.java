@@ -1,4 +1,4 @@
-package com.ngo.finance.donor.enums;
+package com.ngo.finance.common.enums;
 
 /**
  * Fund class enum for Donor and Grant

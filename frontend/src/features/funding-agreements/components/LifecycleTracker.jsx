@@ -17,7 +17,7 @@ const STEPS = [
 ];
 
 /** How far along a stage key is (index of the last finished step). */
-const REACHED = { terms: 0, pending: 1, approved: 2, onhold: 2, completed: 3 };
+const REACHED = { terms: 0, pending: 1, approved: 2, onhold: 2, completed: 3, terminated: 2 };
 
 export function LifecycleTracker({ stage, profile, grant }) {
   const reached = REACHED[stage] ?? 0;
@@ -34,7 +34,12 @@ export function LifecycleTracker({ stage, profile, grant }) {
           : reached === 1
             ? 'Next step'
             : null,
-    completed: grant?.endDate ? `${reached >= 3 ? 'Ended' : 'Ends'} ${formatDate(grant.endDate)}` : null,
+    completed:
+      stage === 'terminated'
+        ? 'Terminated'
+        : grant?.endDate
+          ? `${reached >= 3 ? 'Ended' : 'Ends'} ${formatDate(grant.endDate)}`
+          : null,
   };
 
   return (
