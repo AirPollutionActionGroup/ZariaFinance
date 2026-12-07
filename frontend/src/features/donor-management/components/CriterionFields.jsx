@@ -1,15 +1,71 @@
-import { Box, Button, Chip, Divider, FormControlLabel, Grid, IconButton, Stack, Switch, Typography, useTheme } from '@mui/material';
+import { Box, Button, FormControlLabel, Grid, MenuItem, Stack, Switch, TextField, Typography, useTheme } from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import { Controller, useWatch } from 'react-hook-form';
+import { Controller, useController, useWatch } from 'react-hook-form';
 import { RhfSelect, RhfTextField } from '../../../shared/components/index.js';
-import {
-  CRITERION_TYPES,
-  REPEAT_REMINDERS,
-  TRIGGER_BASES,
-  isHumanActioned,
-} from '../mappers/disbursementMapper.js';
+import { useAllReleaseCriterionTypes } from '../../masters/hooks/useReleaseCriterionTypes.js';
+import { REPEAT_REMINDERS, TRIGGER_BASES, criterionFormOf } from '../mappers/disbursementMapper.js';
 
-const CRITERION_OPTIONS = CRITERION_TYPES.map(({ value, label }) => ({ value, label }));
+/**
+ * The criterion type dropdown. Types come from Masters → Release criteria: the active
+ * ones in their order, plus this row's own type if it was deactivated since. Picking
+ * one also stores its name, form and reminder flag on the row (for the chip and checks).
+ */
+function CriterionTypeSelect({ control, path }) {
+  const { data: types = [] } = useAllReleaseCriterionTypes();
+  const { field, fieldState } = useController({ control, name: `${path}.criterionType` });
+  const label = useController({ control, name: `${path}.criterionLabel` }).field;
+  const form = useController({ control, name: `${path}.criterionForm` }).field;
+  const needsReminder = useController({ control, name: `${path}.criterionNeedsReminder` }).field;
+  const hasReminder = useController({ control, name: `${path}.hasReminder` }).field;
+
+  const options = types.filter((t) => t.status === 'ACTIVE' || t.code === field.value);
+  if (field.value && !options.some((t) => t.code === field.value)) {
+    options.push({ code: field.value, name: label.value || field.value });
+  }
+  const nameOf = (code) => options.find((t) => t.code === code)?.name || label.value || code;
+
+  return (
+    <TextField
+      select
+      fullWidth
+      size="small"
+      value={field.value ?? ''}
+      inputRef={field.ref}
+      onBlur={field.onBlur}
+      onChange={(e) => {
+        const type = types.find((t) => t.code === e.target.value);
+        field.onChange(e.target.value);
+        label.onChange(type?.name || '');
+        form.onChange(type?.form || '');
+        needsReminder.onChange(Boolean(type?.needsReminder));
+        if (!type?.needsReminder) hasReminder.onChange(false);
+      }}
+      error={Boolean(fieldState.error)}
+      helperText={fieldState.error?.message || ' '}
+      slotProps={{
+        select: {
+          displayEmpty: true,
+          SelectDisplayProps: { 'aria-label': 'Release criterion type' },
+          renderValue: (selected) =>
+            selected ? (
+              nameOf(selected)
+            ) : (
+              <Typography component="span" sx={{ color: 'text.secondary', fontWeight: 400, fontSize: 14 }}>
+                Select criterion type…
+              </Typography>
+            ),
+        },
+      }}
+    >
+      {options.map((t) => (
+        <MenuItem key={t.code} value={t.code}>
+          {t.name}
+          {t.status === 'INACTIVE' ? ' (inactive)' : ''}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
+}
 
 /**
  * Single Criterion Box component matching the exact prototype HTML/UI spec.
@@ -31,7 +87,10 @@ export function CriterionFields({
   const isDarkMode = theme.palette.mode === 'dark';
   const criterionType = useWatch({ control, name: `${path}.criterionType` });
   const hasReminder = useWatch({ control, name: `${path}.hasReminder` });
-  const humanActioned = isHumanActioned(criterionType);
+  const storedForm = useWatch({ control, name: `${path}.criterionForm` });
+  const humanActioned = Boolean(useWatch({ control, name: `${path}.criterionNeedsReminder` }));
+  // Which extra fields to show: the type's form (Masters → Release criteria).
+  const criterionForm = criterionType ? criterionFormOf({ criterionType, criterionForm: storedForm }) : '';
   const numStr = String(index + 1).padStart(2, '0');
 
   return (
@@ -59,39 +118,10 @@ export function CriterionFields({
         >
           {numStr}
         </Typography>
-        <Typography
-          id={`criterion-type-label-${path}`}
-          // Screen-reader-only label. Sizes are strings on purpose: in sx a bare 1 means 100%,
-          // which made this "hidden" label as wide as the page and scrolled the form sideways.
-          sx={{ position: 'absolute', width: '1px', height: '1px', m: '-1px', p: 0, border: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}
-        >
-          {`Criterion ${index + 1}`}
-        </Typography>
-
         {/* The select keeps a blank helper line for errors; hide it unless there is one,
             so an untyped criterion is a single tidy row. */}
         <Box sx={{ flexGrow: 1, maxWidth: 340, '& .MuiFormHelperText-root:not(.Mui-error)': { display: 'none' } }}>
-          <RhfSelect
-            name={`${path}.criterionType`}
-            control={control}
-            label={undefined}
-            options={[
-              { value: '', label: 'Select criterion type…' },
-              ...CRITERION_OPTIONS,
-            ]}
-            slotProps={{
-              select: {
-                labelId: `criterion-type-label-${path}`,
-                displayEmpty: true,
-                renderValue: (selected) => {
-                  if (!selected) {
-                    return <Typography component="span" sx={{ color: 'text.secondary', fontWeight: 400, fontSize: 14 }}>Select criterion type…</Typography>;
-                  }
-                  return CRITERION_OPTIONS.find((opt) => opt.value === selected)?.label || selected;
-                },
-              },
-            }}
-          />
+          <CriterionTypeSelect control={control} path={path} />
         </Box>
 
         {canRemove ? (
@@ -116,7 +146,7 @@ export function CriterionFields({
 
       {/* Dynamic Fields Grid */}
       <Grid container spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-        {criterionType === 'FIXED_DATE' ? (
+        {criterionForm === 'DATE' ? (
           <Grid size={{ xs: 12, sm: 6 }}>
             <RhfTextField
               name={`${path}.releaseDate`}
@@ -129,7 +159,7 @@ export function CriterionFields({
           </Grid>
         ) : null}
 
-        {criterionType === 'MILESTONE_BASED' ? (
+        {criterionForm === 'MILESTONE' ? (
           <>
             <Grid size={{ xs: 12, sm: 6 }}>
               <RhfTextField
@@ -162,7 +192,7 @@ export function CriterionFields({
           </>
         ) : null}
 
-        {criterionType === 'UTILISATION_THRESHOLD' ? (
+        {criterionForm === 'THRESHOLD' ? (
           <>
             <Grid size={{ xs: 6, sm: 4 }}>
               <RhfTextField
@@ -190,7 +220,7 @@ export function CriterionFields({
           </>
         ) : null}
 
-        {criterionType === 'OTHER' ? (
+        {criterionForm === 'DESCRIPTION' ? (
           <Grid size={{ xs: 12 }}>
             <RhfTextField
               name={`${path}.description`}

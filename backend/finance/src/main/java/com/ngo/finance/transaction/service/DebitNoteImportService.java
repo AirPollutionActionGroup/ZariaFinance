@@ -379,7 +379,7 @@ public class DebitNoteImportService {
                 .donor(donor == null ? null : RefDto.of(String.valueOf(donor.getId()), donor.getDonorName()))
                 .fundProfile(fund == null ? null : RefDto.of(String.valueOf(fund.getId()), fundLabel(fund)))
                 .grant(fund == null ? null : grantRepository.findByFundProfileId(fundFinal.getId()).stream().findFirst()
-                        .map(g -> RefDto.of(String.valueOf(g.getId()), g.getGrantCode())).orElse(null))
+                        .map(g -> RefDto.of(String.valueOf(g.getId()), agreementLabel(g))).orElse(null))
                 .reference(trimOrNull(row.getReference()))
                 .tallyVoucherType(trimOrNull(row.getTallyVoucherType()))
                 .tallyVoucherNo(trimOrNull(row.getTallyVoucherNo()))

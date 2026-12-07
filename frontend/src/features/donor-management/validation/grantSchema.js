@@ -8,7 +8,6 @@ import { z } from 'zod';
  * Dates & value, section 3 Approval.
  *
  * Not validated here because the server owns them:
- *  - grantCode        auto-generated (GA-{FY}-NNN, e.g. GA-2026-27-021), read-only
  *  - totalGrantAmount inherited = Σ tranche amounts of the linked fund profile
  *
  * Every grant reports in INR at par — there is no multi-currency support, so
@@ -19,7 +18,6 @@ import { z } from 'zod';
  */
 export const grantSchema = z
   .object({
-    grantCode: z.string().trim().optional().or(z.literal('')),
     donorId: z.string().trim().min(1, 'Donor is required'),
     fundProfileId: z.string().trim().min(1, 'Fund profile is required'),
     agreementName: z.string().trim().min(1, 'Agreement name is required'),
@@ -41,7 +39,6 @@ export const grantSchema = z
   });
 
 export const grantFormDefaults = {
-  grantCode: '',
   donorId: '',
   fundProfileId: '',
   agreementName: '',

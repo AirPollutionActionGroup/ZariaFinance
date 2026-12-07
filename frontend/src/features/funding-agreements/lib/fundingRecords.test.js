@@ -31,19 +31,13 @@ describe('matchesSearch', () => {
     expect(matchesSearch(record, 'monitoring')).toBe(true);
     expect(matchesSearch(record, 'nothing')).toBe(false);
     expect(matchesSearch(record, '  ')).toBe(true);
-    // An agreement's number from before GA-{FY}-{nnn} still finds it.
-    const renumbered = item({ grantCode: 'GA-2026-27-021', legacyCode: 'ZRY/GA/2026/021' });
-    expect(matchesSearch(renumbered, 'ZRY/GA/2026/021')).toBe(true);
-    expect(matchesSearch(renumbered, 'ga-2026-27-021')).toBe(true);
   });
 });
 
 describe('codeSortValue', () => {
-  it('orders by profile code, else grant code', () => {
+  it('orders by the funding code', () => {
     expect(codeSortValue(item({ profileCode: 'FP-2026-014' }))).toBe(2026 * 1_000_000 + 14);
-    expect(codeSortValue(item({ profileId: null, profileCode: null, grantId: 7, grantCode: 'GA-2026-27-007' }))).toBe(
-      2026 * 1_000_000 + 7,
-    );
+    expect(codeSortValue(item({ profileId: null, profileCode: null, grantId: 7 }))).toBe(null);
   });
 });
 

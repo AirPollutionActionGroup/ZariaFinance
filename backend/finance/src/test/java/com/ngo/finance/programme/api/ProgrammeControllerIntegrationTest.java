@@ -4,6 +4,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -150,5 +151,56 @@ public class ProgrammeControllerIntegrationTest {
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/programmes/" + id))
                 .andExpect(jsonPath("$.isActive").value(true));
+    }
+
+    private Long createJson(String json) throws Exception {
+        String body = mockMvc.perform(post("/api/v1/programmes").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).get("id").asLong();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions putJson(Long id, String json) throws Exception {
+        return mockMvc.perform(put("/api/v1/programmes/" + id).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    @WithMockUser
+    public void testUpdateProgrammeAndProject() throws Exception {
+        Long programmeId = createJson("{\"programmeCode\":\"PROG-TEST-UPD\",\"programmeName\":\"Edit Me\"}");
+        Long otherId = createJson("{\"programmeCode\":\"PROG-TEST-UPD2\",\"programmeName\":\"Other Programme\"}");
+        Long projectId = createJson("{\"programmeCode\":\"PRJ-TEST-UPD\",\"programmeName\":\"Edit Project\",\"type\":\"Project\",\"parentProgrammeId\":"
+                + programmeId + "}");
+
+        // A programme: name, description and dates change; code, type and status stay.
+        putJson(programmeId, "{\"programmeName\":\"  Edited Programme \",\"description\":\"New scope\",\"startDate\":\"2026-04-01\",\"endDate\":\"2027-03-31\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.programmeName").value("Edited Programme"))
+                .andExpect(jsonPath("$.description").value("New scope"))
+                .andExpect(jsonPath("$.startDate").value("2026-04-01"))
+                .andExpect(jsonPath("$.programmeCode").value("PROG-TEST-UPD"))
+                .andExpect(jsonPath("$.type").value("Programme"))
+                .andExpect(jsonPath("$.status").value("Active"));
+
+        // A project moves to another programme.
+        putJson(projectId, "{\"programmeName\":\"Moved Project\",\"parentProgrammeId\":" + otherId + "}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parentProgrammeId").value(otherId))
+                .andExpect(jsonPath("$.parentProgrammeName").value("Other Programme"))
+                .andExpect(jsonPath("$.programmeCode").value("PRJ-TEST-UPD"))
+                .andExpect(jsonPath("$.type").value("Project"));
+
+        // Refused: no parent, itself, a project as parent, end before start, no name, unknown id.
+        putJson(projectId, "{\"programmeName\":\"Moved Project\"}").andExpect(status().isBadRequest());
+        putJson(projectId, "{\"programmeName\":\"Moved Project\",\"parentProgrammeId\":" + projectId + "}").andExpect(status().isBadRequest());
+        Long project2 = createJson("{\"programmeCode\":\"PRJ-TEST-UPD2\",\"programmeName\":\"Second Project\",\"type\":\"Project\",\"parentProgrammeId\":"
+                + programmeId + "}");
+        putJson(project2, "{\"programmeName\":\"Second Project\",\"parentProgrammeId\":" + projectId + "}").andExpect(status().isBadRequest());
+        putJson(programmeId, "{\"programmeName\":\"Edited Programme\",\"startDate\":\"2027-04-01\",\"endDate\":\"2027-03-31\"}")
+                .andExpect(status().isBadRequest());
+        putJson(programmeId, "{\"programmeName\":\" \"}").andExpect(status().isBadRequest());
+        putJson(999999999L, "{\"programmeName\":\"Nobody\"}").andExpect(status().isNotFound());
     }
 }

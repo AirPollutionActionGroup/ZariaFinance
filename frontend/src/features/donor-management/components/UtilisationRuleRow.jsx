@@ -141,42 +141,47 @@ function YearLimit({ control, name, fy, base }) {
 }
 
 /**
- * Live total per year across all budget lines, with how much of 100% is left.
- * Over 100% shows in red (the form also refuses to save it).
+ * Live total of every line's limit in every picked year. They all share the one commitment,
+ * so together they may not pass 100% (the form and the server refuse to save more).
+ * Each year's part is listed underneath.
  */
-function YearTotals({ years, lines, base }) {
+function OverallTotal({ years, lines, base }) {
+  const yearTotal = (fy) =>
+    Number(lines.reduce((sum, l) => sum + (Number(l?.limits?.[yearLimitKey(fy.id)]) || 0), 0).toFixed(2));
+  const parts = years.map((fy) => ({ fy, total: yearTotal(fy) }));
+  const total = Number(parts.reduce((sum, p) => sum + p.total, 0).toFixed(2));
+  const over = total > 100;
+  const full = total === 100;
+  const amount = (pct) => (base ? formatInrExact(Math.round((base * pct) / 100)) : null);
+  const tone = over
+    ? { bgcolor: 'var(--err-bg)', color: 'var(--err)', borderColor: 'var(--err)' }
+    : { bgcolor: 'var(--card)', color: 'text.primary', borderColor: 'var(--line)' };
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1.25 }}>
-      {years.map((fy) => {
-        const key = yearLimitKey(fy.id);
-        const total = Number(lines.reduce((sum, l) => sum + (Number(l?.limits?.[key]) || 0), 0).toFixed(2));
-        const over = total > 100;
-        const full = total === 100;
-        const tone = over
-          ? { bgcolor: 'var(--err-bg)', color: 'var(--err)', borderColor: 'var(--err)' }
-          : { bgcolor: 'var(--card)', color: 'text.primary', borderColor: 'var(--line)' };
-        return (
-          <Box
-            key={fy.id}
-            role="status"
-            aria-label={`${fy.code} total ${total}%`}
-            sx={{ flex: '1 1 200px', border: '1px solid', borderRadius: 1.5, px: 1.25, py: 0.75, ...tone }}
-          >
-            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <Typography sx={{ fontSize: 12, fontWeight: 600 }}>{fy.code} total</Typography>
-              <Typography sx={{ fontSize: 13, fontWeight: 700 }}>
-                {total}%{base ? <Box component="span" sx={{ fontWeight: 400, color: over ? 'inherit' : 'text.secondary' }}> · {formatInrExact(Math.round((base * total) / 100))}</Box> : null}
-              </Typography>
-            </Stack>
-            <Box sx={{ mt: 0.5, height: 4, borderRadius: 2, bgcolor: 'var(--card2)', overflow: 'hidden' }}>
-              <Box sx={{ height: '100%', width: `${Math.min(total, 100)}%`, bgcolor: over ? 'var(--err)' : full ? 'var(--ok)' : 'var(--warn)' }} />
+    <Box role="status" aria-label={`Total across all years ${total}%`} sx={{ border: '1px solid', borderRadius: 1.5, px: 1.25, py: 0.75, mb: 1.25, ...tone }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+        <Typography sx={{ fontSize: 12, fontWeight: 600 }}>Total across all years</Typography>
+        <Typography sx={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>
+          {total}%
+          {base ? (
+            <Box component="span" sx={{ fontWeight: 400, color: over ? 'inherit' : 'text.secondary' }}>
+              {' '}· {amount(total)} of {formatInrExact(base)}
             </Box>
-            <Typography sx={{ fontSize: 11.5, mt: 0.5, color: over ? 'inherit' : 'text.secondary' }}>
-              {over ? `${Number((total - 100).toFixed(2))}% over — must not cross 100%` : full ? 'Fully allocated' : `${Number((100 - total).toFixed(2))}% left`}
-            </Typography>
-          </Box>
-        );
-      })}
+          ) : null}
+        </Typography>
+      </Stack>
+      <Box sx={{ mt: 0.5, height: 4, borderRadius: 2, bgcolor: 'var(--card2)', overflow: 'hidden' }}>
+        <Box sx={{ height: '100%', width: `${Math.min(total, 100)}%`, bgcolor: over ? 'var(--err)' : full ? 'var(--ok)' : 'var(--warn)' }} />
+      </Box>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 2, rowGap: 0.25, mt: 0.5 }}>
+        <Typography sx={{ fontSize: 11.5, color: over ? 'inherit' : 'text.secondary' }}>
+          {over ? `${Number((total - 100).toFixed(2))}% over — all years together must not cross 100%` : full ? 'Fully allocated' : `${Number((100 - total).toFixed(2))}% left`}
+        </Typography>
+        {parts.length > 1 ? (
+          <Typography sx={{ fontSize: 11.5, color: over ? 'inherit' : 'text.secondary' }}>
+            {parts.map((p) => `${p.fy.code} ${p.total}%`).join(' · ')}
+          </Typography>
+        ) : null}
+      </Stack>
     </Box>
   );
 }
@@ -248,7 +253,7 @@ function BudgetLineFields({ control, path }) {
             label="Financial years"
             required
             options={yearOptions}
-            helperText="Each year gets its own limit"
+            helperText="A limit per year — all years share the one commitment"
           />
         </Grid>
       </Grid>
@@ -257,7 +262,7 @@ function BudgetLineFields({ control, path }) {
         <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1.5 }}>
           <Typography sx={headSx}>Limits by budget line</Typography>
           <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-            {base ? <>Amounts are a share of <strong>{formatInrExact(base)}</strong> committed</> : 'Enter the total amount committed to see amounts'}
+            {base ? <>All lines and years share <strong>{formatInrExact(base)}</strong> committed</> : 'Enter the total amount committed to see amounts'}
           </Typography>
         </Stack>
 
@@ -315,7 +320,7 @@ function BudgetLineFields({ control, path }) {
           </Box>
         ))}
 
-        {years.length ? <YearTotals years={years} lines={picked} base={base} /> : null}
+        {years.length ? <OverallTotal years={years} lines={picked} base={base} /> : null}
 
         {linesMessage ? (
           <Typography color="error" sx={{ fontSize: 12, mb: 1 }}>{linesMessage}</Typography>

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { grantSchema } from './grantSchema.js';
 
 const valid = {
-  grantCode: 'GR-1',
   donorId: '1',
   fundProfileId: '2',
   agreementName: 'Clean Air',

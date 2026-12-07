@@ -16,7 +16,6 @@ import com.ngo.finance.funding.dto.CreateFundProfileRequest.DisbursementRuleItem
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.ReleaseCriterionItem;
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.funding.enums.CriterionType;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.common.enums.FundClass;
 import com.ngo.finance.common.enums.FundMode;
@@ -87,7 +86,7 @@ public class CreditNoteImportIntegrationTest {
                 .foreignAmount(usd == null ? null : new BigDecimal(usd))
                 .expectedReleaseDate(date)
                 .isFinalTranche(last)
-                .criteria(List.of(ReleaseCriterionItem.builder().releaseCriteria(CriterionType.ON_SIGNING).build()))
+                .criteria(List.of(ReleaseCriterionItem.builder().releaseCriteria("ON_SIGNING").build()))
                 .build();
     }
 

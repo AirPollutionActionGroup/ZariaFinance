@@ -3,7 +3,6 @@ package com.ngo.finance.funding.entity;
 import java.time.LocalDate;
 
 import com.ngo.finance.common.entity.AuditEntity;
-import com.ngo.finance.funding.enums.CriterionType;
 import com.ngo.finance.funding.enums.RepeatReminder;
 import com.ngo.finance.funding.enums.TriggerBasis;
 import com.ngo.finance.masters.designation.entity.Designation;
@@ -31,9 +30,9 @@ public class DonorReleaseCriteria extends AuditEntity {
     @JoinColumn(name = "tranche_criterion_id", nullable = false, foreignKey = @ForeignKey(name = "fk_release_criteria_tranche_criterion"))
     private DonorTrancheCriterion donorTrancheCriterion;
 
+    /** The release criterion type's code (Masters → Release criteria), e.g. ON_SIGNING. */
     @Column(name = "release_criteria", columnDefinition = "TEXT")
-    @Enumerated(EnumType.STRING)
-    private CriterionType releaseCriteria;
+    private String releaseCriteria;
 
     @Column(name = "release_date")
     private LocalDate releaseDate;

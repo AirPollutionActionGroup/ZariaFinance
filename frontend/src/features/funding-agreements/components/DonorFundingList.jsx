@@ -1,6 +1,5 @@
 import { Box, Button, Stack, TableCell, TableFooter, TableRow, Tooltip, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import LinkIcon from '@mui/icons-material/Link';
 import { useNavigate } from 'react-router-dom';
 import { DataTable, StatStrip, StatusChip } from '../../../shared/components/index.js';
 import { formatDate } from '../../../lib/format/date.js';
@@ -21,14 +20,9 @@ const columns = [
     render: (row) => (
       <Box sx={{ whiteSpace: 'nowrap' }}>
         <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 700 }}>
-          {row.profileCode || row.grantCode}
+          {row.profileCode || '—'}
         </Typography>
-        {row.profileCode && row.grantCode ? (
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary' }}>
-            <LinkIcon sx={{ fontSize: 14 }} />
-            <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>{row.grantCode}</Typography>
-          </Stack>
-        ) : (
+        {row.profileCode && row.grantId ? null : (
           <Typography variant="caption" sx={{ color: 'var(--warn)' }}>No agreement yet</Typography>
         )}
       </Box>

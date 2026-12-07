@@ -1021,19 +1021,10 @@ export function FundProfileFields({
               <Box sx={{ border: '1px dashed var(--line2)', borderRadius: 2, px: 2, py: 2.5, textAlign: 'center' }}>
                 <Typography sx={{ fontWeight: 600, fontSize: 14 }}>No spending limits</Typography>
                 <Typography sx={{ ...hintSx, mt: 0.5 }}>
-                  The fund can be spent on any cost. Add a rule to cap admin overhead or a budget line.
+                  The fund can be spent on any cost. Close and reopen this section to start a rule.
                 </Typography>
               </Box>
             )}
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<AddIcon />}
-              onClick={() => utilisationRules.append({ ruleType: 'ADMIN_OVERHEAD_COST', limitPercentage: '', description: '' })}
-              sx={{ mt: 1.5 }}
-            >
-              Add rule
-            </Button>
           </Collapse>
       </SectionShell>
     </>

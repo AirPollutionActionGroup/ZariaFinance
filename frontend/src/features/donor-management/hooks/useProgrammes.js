@@ -25,6 +25,17 @@ export function useCreateProgramme() {
   });
 }
 
+export function useUpdateProgramme(id) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (formValues) => programmeService.updateProgramme(id, formValues),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.programmes.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.programmes.detail(id) });
+    },
+  });
+}
+
 /** activate | deactivate with shared invalidation. */
 export function useProgrammeLifecycle(id) {
   const queryClient = useQueryClient();

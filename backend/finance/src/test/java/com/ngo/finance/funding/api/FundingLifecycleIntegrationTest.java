@@ -18,7 +18,6 @@ import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.donor.entity.DonorMaster;
 import com.ngo.finance.funding.entity.DonorReleaseCriteria;
 import com.ngo.finance.funding.entity.DonorTrancheCriterion;
-import com.ngo.finance.funding.enums.CriterionType;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.common.enums.FundClass;
 import com.ngo.finance.funding.enums.GrantStatus;
@@ -121,7 +120,7 @@ public class FundingLifecycleIntegrationTest {
         first.setAmountCriteria(new BigDecimal("150000.00"));
         DonorReleaseCriteria firstCriterion = new DonorReleaseCriteria();
         firstCriterion.setDonorTrancheCriterion(first);
-        firstCriterion.setReleaseCriteria(CriterionType.ON_SIGNING);
+        firstCriterion.setReleaseCriteria("ON_SIGNING");
         first.getDonorReleaseCriteria().add(firstCriterion);
         rule.getDonorTrancheCriteria().add(first);
 
@@ -130,7 +129,7 @@ public class FundingLifecycleIntegrationTest {
         second.setAmountCriteria(new BigDecimal("100000.00"));
         DonorReleaseCriteria secondCriterion = new DonorReleaseCriteria();
         secondCriterion.setDonorTrancheCriterion(second);
-        secondCriterion.setReleaseCriteria(CriterionType.UTILISATION_CERTIFICATE);
+        secondCriterion.setReleaseCriteria("UTILISATION_CERTIFICATE");
         second.getDonorReleaseCriteria().add(secondCriterion);
         rule.getDonorTrancheCriteria().add(second);
 
@@ -142,7 +141,6 @@ public class FundingLifecycleIntegrationTest {
 
     private CreateGrantRequest.CreateGrantRequestBuilder grantRequestBuilder(String code, Long fundProfileId) {
         return CreateGrantRequest.builder()
-                .grantCode(code)
                 .fundProfileId(fundProfileId)
                 .agreementName("Test Grant Agreement " + code)
                 .agreementDate(LocalDate.of(2026, 1, 1))
@@ -185,7 +183,7 @@ public class FundingLifecycleIntegrationTest {
         mockMvc.perform(get("/api/v1/funding/{id}", pid))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.agreement.id").value(id))
-                .andExpect(jsonPath("$.agreement.grantCode").value("GR-TEST-C2"));
+                .andExpect(jsonPath("$.agreement.agreementName").value("Test Grant Agreement GR-TEST-C2"));
     }
 
     @Test
@@ -210,7 +208,7 @@ public class FundingLifecycleIntegrationTest {
         mockMvc.perform(get("/api/v1/funding").param("donorId", profile.getDonor().getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("GR-TEST-C4")))
-                .andExpect(jsonPath("$[0].grantCode").value("GR-TEST-C4"))
+                .andExpect(jsonPath("$[0].title").value("Test Grant Agreement GR-TEST-C4"))
                 .andExpect(jsonPath("$[0].agreementStatus").value("ACTIVE"))
                 .andExpect(jsonPath("$[0].active").value(true));
     }

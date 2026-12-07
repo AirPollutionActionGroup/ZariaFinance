@@ -1,6 +1,7 @@
 package com.ngo.finance.programme.api;
 
 import com.ngo.finance.programme.dto.request.CreateProgrammeRequest;
+import com.ngo.finance.programme.dto.request.UpdateProgrammeRequest;
 import com.ngo.finance.programme.dto.request.UpdateProgrammeStatusRequest;
 import com.ngo.finance.programme.dto.response.ProgrammeListResponse;
 import com.ngo.finance.programme.dto.response.ProgrammeResponse;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,6 +41,12 @@ public class ProgrammeController {
     @PostMapping
     public ResponseEntity<ProgrammeResponse> createProgramme(@Valid @RequestBody CreateProgrammeRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(programmeService.createProgramme(request));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ProgrammeResponse> updateProgramme(
+            @PathVariable Long id, @Valid @RequestBody UpdateProgrammeRequest request) {
+        return ResponseEntity.ok(programmeService.updateProgramme(id, request));
     }
 
     @PatchMapping("/{id}/activate")

@@ -17,6 +17,14 @@ export function useCreateDonorType() {
   });
 }
 
+export function useUpdateDonorType() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...values }) => donorTypeService.updateDonorType(id, values),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.donorTypes.all() }),
+  });
+}
+
 /** activate | deactivate with shared invalidation. */
 export function useDonorTypeLifecycle() {
   const queryClient = useQueryClient();

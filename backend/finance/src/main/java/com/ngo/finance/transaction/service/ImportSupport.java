@@ -3,6 +3,7 @@ package com.ngo.finance.transaction.service;
 import com.ngo.finance.bankDetails.entity.BankDetail;
 import com.ngo.finance.common.enums.ContributionType;
 import com.ngo.finance.funding.entity.DonorFundProfile;
+import com.ngo.finance.funding.entity.GrantAgreement;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -128,6 +129,11 @@ final class ImportSupport {
         String what = !blank(f.getPurpose()) ? f.getPurpose()
                 : f.getFundClass() != null ? f.getFundClass().getLabel() : "Fund profile";
         return f.getProfileCode() + " · " + what;
+    }
+
+    /** The grant agreement by its name (grant codes are not shown). */
+    static String agreementLabel(GrantAgreement g) {
+        return !blank(g.getAgreementName()) ? g.getAgreementName() : "Grant agreement";
     }
 
     /** ₹1,00,000 / ₹46,882.5 — rupees with Indian grouping, as the screens show them. */

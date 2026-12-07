@@ -215,7 +215,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
     },
     {
       label: 'Agreement',
-      value: withAgreement ? [grant?.grantCode || 'New', period].filter(Boolean).join(' · ') : 'Add later',
+      value: withAgreement ? period || 'New' : 'Add later',
     },
   ];
   const saveLabel = isEdit ? 'Save changes' : withAgreement ? 'Save funding' : 'Save terms';
@@ -480,7 +480,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
         <Box sx={{ flex: 1, minWidth: 220, display: { xs: 'none', sm: 'block' } }}>
           <Typography variant="body2" color="text.secondary">
             {profile
-              ? [profile.profileCode, grant?.grantCode].filter(Boolean).join(' · ')
+              ? profile.profileCode
               : 'Codes and the agreement name are assigned automatically on save'}
             {!isEdit && withAgreement ? ' · agreement starts as pending approval' : ''}
           </Typography>
@@ -566,14 +566,14 @@ export function FundingFormPage({ mode }) {
           isEdit
             ? [
                 { label: 'Funding Agreements', onClick: () => navigate('/funding') },
-                { label: grant?.grantCode || profile.profileCode, onClick: () => navigate(`/funding/${id}`) },
+                { label: profile.profileCode, onClick: () => navigate(`/funding/${id}`) },
                 { label: 'Edit' },
               ]
             : [{ label: 'Funding Agreements', onClick: () => navigate('/funding') }, { label: 'New funding' }]
         }
       />
       <PageHeader
-        eyebrow={isEdit ? [profile.profileCode, grant?.grantCode].filter(Boolean).join(' · ') : null}
+        eyebrow={isEdit ? profile.profileCode : null}
         title={isEdit ? 'Edit funding' : 'New funding'}
         subtitle={
           isEdit

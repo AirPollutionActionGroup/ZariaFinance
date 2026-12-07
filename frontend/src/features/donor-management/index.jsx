@@ -18,6 +18,7 @@ import { ReportsPage } from '../reports/pages/ReportsPage.jsx';
 import { ProgrammesListPage } from './pages/ProgrammesListPage.jsx';
 import { ProgrammeCreatePage } from './pages/ProgrammeCreatePage.jsx';
 import { ProgrammeDetailPage } from './pages/ProgrammeDetailPage.jsx';
+import { ProgrammeEditPage } from './pages/ProgrammeEditPage.jsx';
 import { UserRequestsListPage } from '../user-requests/pages/UserRequestsListPage.jsx';
 import { UserRequestDetailPage } from '../user-requests/pages/UserRequestDetailPage.jsx';
 import { OrganisationRegisterListPage } from '../organisation-register/pages/OrganisationRegisterListPage.jsx';
@@ -143,6 +144,7 @@ export const donorManagementModule = {
     { path: '/programmes', element: <ProgrammesListPage /> },
     { path: '/programmes/new', element: <ProgrammeCreatePage /> },
     { path: '/programmes/:id', element: <ProgrammeDetailPage /> },
+    { path: '/programmes/:id/edit', element: <ProgrammeEditPage /> },
     { path: '/reports', element: <ReportsPage /> },
     { path: '/user-requests', element: <UserRequestsListPage /> },
     { path: '/user-requests/:id', element: <UserRequestDetailPage /> },

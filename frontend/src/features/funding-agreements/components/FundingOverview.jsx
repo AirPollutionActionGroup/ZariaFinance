@@ -37,11 +37,6 @@ function DetailsPanel({ profile, grant, donor, rule }) {
         fields={
           grant
             ? [
-                {
-                  label: 'Grant code',
-                  mono: true,
-                  value: grant.legacyCode ? `${grant.grantCode}\nformerly ${grant.legacyCode}` : grant.grantCode,
-                },
                 { label: 'Signed on', value: grant.agreementDate ? formatDate(grant.agreementDate) : null },
                 { label: 'Period', value: `${formatDate(grant.startDate)} → ${formatDate(grant.endDate)}` },
                 { label: 'Book', value: foreign ? 'FC · Foreign contribution' : 'LC · Local contribution' },
@@ -49,7 +44,7 @@ function DetailsPanel({ profile, grant, donor, rule }) {
                 { label: 'Foreign amount', value: money(rule), hideEmpty: true },
                 { label: 'Notes', value: grant.description, wide: true, emptyText: 'No notes' },
               ]
-            : [{ label: 'Agreement', value: null, wide: true, emptyText: 'Not recorded yet — dates, approval and the grant code appear here once it is.' }]
+            : [{ label: 'Agreement', value: null, wide: true, emptyText: 'Not recorded yet — dates and approval appear here once it is.' }]
         }
       />
       <FieldSection

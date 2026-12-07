@@ -103,7 +103,6 @@ export function FundSuggestionBanner({ line, amount, date, book, fundPicked, onU
           </Typography>
           <Typography variant="body2" color="text.secondary">
             · {best.fundProfileName}
-            {best.grantCode ? ` · ${best.grantCode}` : ''}
           </Typography>
           <Chip label={`Score ${best.score}`} size="small" color="primary" variant="outlined" sx={{ fontWeight: 700, ...MONEY_SX }} />
           {best.coversAmount === false ? <Chip label="Partial cover" size="small" color="warning" variant="outlined" /> : null}

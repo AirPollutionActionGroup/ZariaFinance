@@ -74,7 +74,7 @@ final class FundSuggestionRanker {
         if (c.grantId() != null) {
             score += w.hasGrant();
             if (w.hasGrant() != 0) {
-                reasons.add(points("Backed by grant " + c.grantCode(), w.hasGrant()));
+                reasons.add(points("Backed by a grant agreement", w.hasGrant()));
             }
             if (c.grantPendingApproval()) {
                 warnings.add("Grant approval is still pending");
@@ -123,7 +123,6 @@ final class FundSuggestionRanker {
                 .fundProfileName(c.fundProfileName())
                 .fundClass(c.fundClass() == null ? null : c.fundClass().name())
                 .grantId(c.grantId())
-                .grantCode(c.grantCode())
                 .grantName(c.grantName())
                 .grantEndDate(c.grantEndDate())
                 .grantTotal(c.grantTotal())
