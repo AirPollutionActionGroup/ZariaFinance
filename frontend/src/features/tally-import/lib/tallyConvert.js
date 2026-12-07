@@ -47,14 +47,21 @@ const largest = (lines, side) => lines.reduce((best, l) => (!best || l[side] > b
 const missingOf = (columns, row) => columns.filter((c) => c.required && (row[c.field] == null || row[c.field] === '')).map((c) => c.header);
 
 /**
+ * `overrides` sets a receipt's own donor / fund / tranche / book, by voucher key —
+ * one ledger (e.g. "Donation Received") can hold many donors' money, named
+ * only in the narration. They win over the ledger's mapping.
+ *
+ * Each entry also says whether its Tally ledger is mapped (partyMapped), and a
+ * receipt whether it has a donor fund (noDonor) or its own one (overridden).
+ *
  * @returns {{
- *   debit: Array<{ row, voucher, party, bank, warnings, missing }>,
- *   credit: Array<{ row, voucher, party, bank, warnings, missing }>,
+ *   debit: Array<{ row, voucher, party, bank, warnings, missing, partyKind, partyMapped }>,
+ *   credit: Array<{ row, voucher, party, bank, warnings, missing, partyKind, partyMapped, noDonor, overridden }>,
  *   skipped: Array<{ voucher, reason }>,
  *   needed: Array<{ kind, name, vouchers, mapping }>,
  * }}
  */
-export function convertVouchers(vouchers, mappings) {
+export function convertVouchers(vouchers, mappings, overrides = {}) {
   const find = indexMappings(mappings);
   const needed = new Map();
   const need = (kind, name, voucherKey) => {
@@ -125,7 +132,15 @@ export function convertVouchers(vouchers, mappings) {
       fundProfileCode: cm.fundProfileCode || pm.fundProfileCode || null,
       remarks: v.narration ? v.narration.slice(0, 500) : null,
     };
-    const entry = { voucher: v, party: party.ledger, bank: bank ? bank.ledger : null, costCentre, warnings };
+    const entry = {
+      voucher: v,
+      party: party.ledger,
+      partyKind,
+      partyMapped: Boolean(find(partyKind, party.ledger)),
+      bank: bank ? bank.ledger : null,
+      costCentre,
+      warnings,
+    };
     if (isPayment) {
       const row = {
         ...common,
@@ -140,16 +155,22 @@ export function convertVouchers(vouchers, mappings) {
       };
       debit.push({ ...entry, row, missing: missingOf(DEBIT_COLUMNS, row) });
     } else {
+      const own = overrides[v.key] || null;
       const row = {
         ...common,
-        book: pm.book || 'LC',
+        book: (own && own.book) || pm.book || 'LC',
         receivedVia: bm.paidVia || null,
         trancheCode: pm.trancheCode || null,
         currency: null,
         foreignAmount: null,
         fxRate: null,
       };
-      credit.push({ ...entry, row, missing: missingOf(CREDIT_COLUMNS, row) });
+      if (own) {
+        row.donorCode = own.donorCode || null;
+        row.fundProfileCode = own.fundProfileCode || null;
+        row.trancheCode = own.trancheCode || null;
+      }
+      credit.push({ ...entry, row, missing: missingOf(CREDIT_COLUMNS, row), noDonor: !row.donorCode, overridden: Boolean(own) });
     }
   }
 

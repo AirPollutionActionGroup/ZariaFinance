@@ -18,7 +18,7 @@ const share = (part, whole) => (whole > 0 ? part / whole : 0);
 const classLabel = (r) => (r.classCode ? `${r.classCode} · ${CLASS_NAME[r.classCode]}` : 'Not set');
 const stageLabel = (r) => STAGE_BY_KEY[r.stage]?.label || r.stage || '';
 /** Stage → xlsx style (the meaning colours). */
-const STAGE_STYLE = { approved: 'ok', pending: 'warn', onhold: 'warn', completed: 'info', terms: 'bold' };
+const STAGE_STYLE = { approved: 'ok', pending: 'warn', onhold: 'warn', completed: 'info', terminated: 'err', terms: 'bold' };
 
 export function fundingCsv(rows) {
   return toCsv(

@@ -2,7 +2,7 @@ package com.ngo.finance.fundsuggestion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ngo.finance.donor.enums.FundClass;
+import com.ngo.finance.common.enums.FundClass;
 import com.ngo.finance.fundsuggestion.dto.response.FundSuggestionResponse;
 import java.math.BigDecimal;
 import java.time.LocalDate;

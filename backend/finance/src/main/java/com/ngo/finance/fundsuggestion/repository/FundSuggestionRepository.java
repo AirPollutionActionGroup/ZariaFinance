@@ -1,7 +1,7 @@
 package com.ngo.finance.fundsuggestion.repository;
 
-import com.ngo.finance.donor.entity.DonorFundProfile;
-import com.ngo.finance.donor.entity.GrantAgreement;
+import com.ngo.finance.funding.entity.DonorFundProfile;
+import com.ngo.finance.funding.entity.GrantAgreement;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;

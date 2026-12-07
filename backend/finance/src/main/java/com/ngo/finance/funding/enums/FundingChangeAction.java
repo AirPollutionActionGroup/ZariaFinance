@@ -10,7 +10,8 @@ public enum FundingChangeAction {
     ON_HOLD("Put on hold"),
     RESUMED("Resumed"),
     COMPLETED("Completed"),
-    CLOSED("Closed");
+    /** Terminated — the agreement is ended early (its status becomes CANCELLED). */
+    CLOSED("Terminated");
 
     private final String label;
 

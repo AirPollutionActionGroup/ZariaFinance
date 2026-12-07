@@ -9,23 +9,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ngo.finance.donor.enums.FundMode;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.DisbursementRuleItem;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.GeographyItem;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.ReleaseCriterionItem;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.TrancheCriterionItem;
-import com.ngo.finance.donor.dto.request.CreateFundProfileRequest.UtilisationRuleItem;
+import com.ngo.finance.common.enums.FundMode;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.DisbursementRuleItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.GeographyItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.ReleaseCriterionItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
+import com.ngo.finance.funding.dto.CreateFundProfileRequest.UtilisationRuleItem;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.donor.enums.CriterionType;
-import com.ngo.finance.donor.enums.DisbursementType;
+import com.ngo.finance.funding.enums.CriterionType;
+import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.common.enums.FundSourceDomicile;
-import com.ngo.finance.donor.enums.FundClass;
-import com.ngo.finance.donor.enums.FxRateSource;
-import com.ngo.finance.donor.enums.RestrictionRuleType;
+import com.ngo.finance.common.enums.FundClass;
+import com.ngo.finance.funding.enums.FxRateSource;
+import com.ngo.finance.funding.enums.RestrictionRuleType;
 import com.ngo.finance.donor.repository.DonorRepository;
 import com.ngo.finance.funding.dto.FundingRequest;
-import com.ngo.finance.donor.repository.StateRepository;
+import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.masters.designation.repository.DesignationRepository;
 import com.ngo.finance.masters.donortype.repository.DonorTypeMasterRepository;
 import java.math.BigDecimal;
@@ -498,11 +498,11 @@ public class FundingTermsIntegrationTest {
     // ---- Cities in geographies — V135 ----
 
     @Autowired
-    private com.ngo.finance.donor.repository.CityRepository cityRepository;
+    private com.ngo.finance.geography.repository.CityRepository cityRepository;
 
     /** Any seeded city with its state, and some other state it is not in. */
     private long[] cityStateAndOtherState() {
-        com.ngo.finance.donor.entity.CityMaster city = cityRepository.findByIsActive(true).stream()
+        com.ngo.finance.geography.entity.CityMaster city = cityRepository.findByIsActive(true).stream()
                 .filter(c -> c.getDistrict() != null && c.getDistrict().getState() != null)
                 .findFirst().orElseThrow(() -> new IllegalStateException("No seeded city"));
         long stateId = city.getDistrict().getState().getId();

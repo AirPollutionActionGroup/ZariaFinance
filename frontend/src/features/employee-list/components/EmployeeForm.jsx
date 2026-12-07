@@ -11,7 +11,7 @@ import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined';
 import NotesOutlinedIcon from '@mui/icons-material/NotesOutlined';
 import SaveIcon from '@mui/icons-material/Save';
 import { RhfAutocomplete, RhfTextField, RhfSelect } from '../../../shared/components/index.js';
-import { geographyService } from '../../donor-management/services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import { applyServerErrors } from '../../../lib/forms/applyServerErrors.js';
 import { useDepartments } from '../../masters/hooks/useDepartments.js';
 import { useDesignations } from '../../masters/hooks/useDesignations.js';

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../../lib/query/queryKeys.js';
-import { geographyService } from '../../donor-management/services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import { useDepartments } from '../../masters/hooks/useDepartments.js';
 import { useDesignations } from '../../masters/hooks/useDesignations.js';
 

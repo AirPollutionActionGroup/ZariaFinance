@@ -25,6 +25,8 @@ import { useVendors } from '../../vendor-registration/hooks/useVendors.js';
 import { useOutflowRows } from '../../outflow-budget/hooks/useOutflow.js';
 import { useDonors } from '../../donor-management/hooks/useDonors.js';
 import { useFundingRecords } from '../../funding-agreements/hooks/useFunding.js';
+import { useInflowBudgetLines } from '../../inflow-budget/hooks/useInflowBudget.js';
+import { formatInrExact } from '../../../lib/format/currency.js';
 import { donorBook } from '../../donor-management/lib/donorBook.js';
 import { DEFAULT_BANK, KIND_LABEL } from '../lib/tallyConvert.js';
 import { useSaveTallyMapping } from '../hooks/useTallyMappings.js';
@@ -65,9 +67,10 @@ function BankFields({ form, set }) {
  * Donor + fund profile, the fund list narrowed to the donor once one is chosen.
  * With `tranche` (receipts) the tranche is asked too, and the Book follows the donor's.
  */
-function DonorFundFields({ form, set, tranche }) {
+export function DonorFundFields({ form, set, tranche }) {
   const donorsQuery = useDonors();
   const { records, isPending } = useFundingRecords();
+  const linesQuery = useInflowBudgetLines();
   const donors = useMemo(() => donorsQuery.data || [], [donorsQuery.data]);
   const donorOptions = useMemo(
     () => donors.filter((d) => d.donorCode).map((d) => ({ value: d.donorCode, label: d.donorName })),
@@ -80,6 +83,17 @@ function DonorFundFields({ form, set, tranche }) {
         .filter((r) => r.profileCode && (donorId == null || r.donorId === donorId))
         .map((r) => ({ value: r.profileCode, label: [r.donorName, r.title].filter(Boolean).join(' · ') })),
     [records, donorId],
+  );
+  // The fund's tranches (Inflow Budget lines), with what is still to come on each.
+  const trancheOptions = useMemo(
+    () =>
+      (linesQuery.data || [])
+        .filter((l) => l.trancheCode && form.fundProfileCode && same(l.profileCode, form.fundProfileCode))
+        .map((l) => {
+          const left = Math.max(0, Number(l.expectedAmount || 0) - Number(l.actualAmount || 0));
+          return { value: l.trancheCode, label: `${formatInrExact(left)} still to come${l.expectedDate ? ` · due ${l.expectedDate}` : ''}` };
+        }),
+    [linesQuery.data, form.fundProfileCode],
   );
   const setDonor = (value) => {
     set('donorCode')(value);
@@ -105,7 +119,14 @@ function DonorFundFields({ form, set, tranche }) {
       </Grid>
       {tranche ? (
         <Grid size={{ xs: 12, sm: 4 }}>
-          <CodeField label="Tranche" value={form.trancheCode} onChange={set('trancheCode')} helperText="e.g. FP-2026-001-T1" />
+          <CodeField
+            label="Tranche"
+            value={form.trancheCode}
+            onChange={set('trancheCode')}
+            options={trancheOptions}
+            loading={Boolean(form.fundProfileCode) && linesQuery.isPending}
+            helperText={form.fundProfileCode && !linesQuery.isPending && !trancheOptions.length ? 'No tranches on this fund' : 'For a fund paid in tranches'}
+          />
         </Grid>
       ) : null}
     </>
@@ -321,4 +342,74 @@ export function describeMapping(m) {
     m.kind === 'RECEIPT' && m.book,
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Saved — nothing filled';
+}
+
+/**
+ * One receipt's own donor / fund / tranche / book — for a Tally ledger that holds
+ * many donors' money (the narration names the donor). Used for this voucher
+ * only; nothing is saved until the credit notes are imported.
+ */
+export function ReceiptDonorDialog({ open, entry, initial, onSave, onClear, onClose }) {
+  const [form, setForm] = useState(() => ({
+    donorCode: initial?.donorCode || '',
+    fundProfileCode: initial?.fundProfileCode || '',
+    trancheCode: initial?.trancheCode || '',
+    book: initial?.book || 'LC',
+  }));
+  const set = (field) => (value) => setForm((f) => ({ ...f, [field]: value }));
+  const v = entry?.voucher;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="md"
+      fullWidth
+      component="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(form);
+      }}
+    >
+      <DialogTitle sx={{ pb: 0.5 }}>
+        Donor for {v?.type} {v?.number}
+        <Typography variant="body2" color="text.secondary" sx={{ textTransform: 'none', mt: 0.5 }}>
+          {entry?.party} · ₹{entry?.row?.amountInr}
+          {v?.narration ? ` · “${v.narration}”` : ''} — for this receipt only; the ledger's mapping stays as it is.
+        </Typography>
+      </DialogTitle>
+      <DialogContent sx={{ pt: '12px !important' }}>
+        <Grid container spacing={1.5}>
+          <DonorFundFields form={form} set={set} tranche />
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <TextField
+              select
+              fullWidth
+              size="small"
+              label="Book"
+              value={form.book || 'LC'}
+              onChange={(e) => set('book')(e.target.value)}
+              helperText="Follows the donor"
+              slotProps={{ inputLabel: { shrink: true } }}
+            >
+              <MenuItem value="LC">LC</MenuItem>
+              <MenuItem value="FC">FC</MenuItem>
+            </TextField>
+          </Grid>
+        </Grid>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        {initial ? (
+          <Button color="inherit" onClick={onClear} sx={{ mr: 'auto' }}>
+            Use the ledger's mapping
+          </Button>
+        ) : null}
+        <Button color="inherit" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="contained" color="success" disabled={!form.donorCode}>
+          Set donor
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
 }

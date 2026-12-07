@@ -51,11 +51,11 @@ describe('agreementActions — the status steps open to an agreement', () => {
   it.each([
     // [isApproved, isActive, expected]
     [2, true, ['approve']],
-    [2, false, ['approve']],
+    [2, false, ['reinstate']],
     [1, true, ['hold', 'complete', 'close']],
-    [1, false, ['activate']],
+    [1, false, ['reinstate']],
     [3, true, ['resume']],
-    [3, false, ['resume']],
+    [3, false, ['reinstate']],
     [4, true, []],
     [undefined, true, []],
   ])('isApproved=%s isActive=%s → %j', (isApproved, isActive, expected) => {

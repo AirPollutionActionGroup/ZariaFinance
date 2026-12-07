@@ -1,12 +1,12 @@
 package com.ngo.finance.inflowbudget.mapper;
 
 import com.ngo.finance.donor.FundingClassifier;
-import com.ngo.finance.donor.entity.DonorDisbursementRule;
-import com.ngo.finance.donor.entity.DonorFundProfile;
+import com.ngo.finance.funding.entity.DonorDisbursementRule;
+import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.donor.entity.DonorTrancheCriterion;
-import com.ngo.finance.donor.entity.ForeignAmount;
-import com.ngo.finance.donor.enums.FundMode;
+import com.ngo.finance.funding.entity.DonorTrancheCriterion;
+import com.ngo.finance.funding.entity.ForeignAmount;
+import com.ngo.finance.common.enums.FundMode;
 import com.ngo.finance.inflowbudget.dto.response.InflowBudgetLineResponse;
 import com.ngo.finance.programme.entity.Programme;
 import com.ngo.finance.transaction.entity.CreditNote;

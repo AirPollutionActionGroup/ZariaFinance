@@ -1,10 +1,10 @@
 package com.ngo.finance.funding.service;
 
-import com.ngo.finance.donor.dto.response.FundProfileResponse;
-import com.ngo.finance.donor.dto.response.FundProfileResponse.DisbursementRuleItem;
-import com.ngo.finance.donor.dto.response.FundProfileResponse.ReleaseCriterionItem;
-import com.ngo.finance.donor.dto.response.FundProfileResponse.TrancheCriterionItem;
-import com.ngo.finance.donor.dto.response.GrantDetailsResponse;
+import com.ngo.finance.funding.dto.FundProfileResponse;
+import com.ngo.finance.funding.dto.FundProfileResponse.DisbursementRuleItem;
+import com.ngo.finance.funding.dto.FundProfileResponse.ReleaseCriterionItem;
+import com.ngo.finance.funding.dto.FundProfileResponse.TrancheCriterionItem;
+import com.ngo.finance.funding.dto.GrantDetailsResponse;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.LocalDate;

@@ -26,8 +26,14 @@ import CategoryIcon from '@mui/icons-material/Category';
 import TuneIcon from '@mui/icons-material/Tune';
 import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
 import ContactPageIcon from '@mui/icons-material/ContactPage';
+import PublicIcon from '@mui/icons-material/Public';
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
+import ShareLocationIcon from '@mui/icons-material/ShareLocation';
+import LocationCityIcon from '@mui/icons-material/LocationCity';
 import { useSearchParams } from 'react-router-dom';
 import { BudgetCategoryTab } from '../components/BudgetCategoryTab.jsx';
+import { GeographyTab } from '../../geography/components/GeographyTab.jsx';
+import { useGeographyMasters } from '../../geography/hooks/useGeographyMasters.js';
 import { DocumentTypeTab } from '../components/DocumentTypeTab.jsx';
 import { OverBudgetReasonTab } from '../components/OverBudgetReasonTab.jsx';
 import { FundSuggestionWeightsTab } from '../components/FundSuggestionWeightsTab.jsx';
@@ -109,6 +115,38 @@ const MASTERS = [
     description: 'Reasons a debit note can give when it takes a budget line over budget.',
   },
   {
+    id: 'countries',
+    group: 'Geography',
+    label: 'Countries',
+    icon: PublicIcon,
+    hint: 'Donor and address countries',
+    description: 'Countries for donor addresses and foreign donors’ home country.',
+  },
+  {
+    id: 'states',
+    group: 'Geography',
+    label: 'States',
+    icon: MapOutlinedIcon,
+    hint: 'States of each country',
+    description: 'States of each country, for addresses, employees, programmes and budgets.',
+  },
+  {
+    id: 'districts',
+    group: 'Geography',
+    label: 'Districts',
+    icon: ShareLocationIcon,
+    hint: 'Districts of each state',
+    description: 'Districts of each state — every city is saved under one.',
+  },
+  {
+    id: 'cities',
+    group: 'Geography',
+    label: 'Cities',
+    icon: LocationCityIcon,
+    hint: 'Cities of each district',
+    description: 'Cities, picked by state on donor, employee and programme forms and in imports.',
+  },
+  {
     id: 'fund-suggestion',
     group: 'Finance',
     label: 'Fund suggestion',
@@ -161,6 +199,7 @@ export function MasterPage() {
   const [newBudgetCategoryOpen, setNewBudgetCategoryOpen] = useState(false);
   const [newDocumentTypeOpen, setNewDocumentTypeOpen] = useState(false);
   const [newReasonOpen, setNewReasonOpen] = useState(false);
+  const [newGeographyOpen, setNewGeographyOpen] = useState(false);
 
   const departmentsQuery = useDepartments(deptSearch);
   const createDepartment = useCreateDepartment();
@@ -184,6 +223,10 @@ export function MasterPage() {
   const allDocumentTypesQuery = useDocumentTypes('');
   const allBudgetCategoriesQuery = useBudgetCategories('');
   const allReasonsQuery = useOverBudgetReasons('');
+  const allCountriesQuery = useGeographyMasters('countries');
+  const allStatesQuery = useGeographyMasters('states');
+  const allDistrictsQuery = useGeographyMasters('districts');
+  const allCitiesQuery = useGeographyMasters('cities');
   const counts = {
     department: countOf(allDepartmentsQuery.data),
     designation: countOf(allDesignationsQuery.data),
@@ -191,6 +234,10 @@ export function MasterPage() {
     'document-type': countOf(allDocumentTypesQuery.data),
     'budget-category': countOf(allBudgetCategoriesQuery.data),
     'over-budget-reason': countOf(allReasonsQuery.data),
+    countries: countOf(allCountriesQuery.data),
+    states: countOf(allStatesQuery.data),
+    districts: countOf(allDistrictsQuery.data),
+    cities: countOf(allCitiesQuery.data),
   };
 
   // Defaults the Add Designation dialog's department to the first one loaded,
@@ -393,7 +440,7 @@ export function MasterPage() {
         }}
       >
         <MasterNav
-          groups={['People', 'Donors', 'Finance'].map((label) => ({
+          groups={['People', 'Donors', 'Finance', 'Geography'].map((label) => ({
             label,
             items: MASTERS.filter((m) => m.group === label).map((m) => ({ ...m, count: counts[m.id] })),
           }))}
@@ -507,6 +554,16 @@ export function MasterPage() {
       )}
 
       {activeTab === 'fund-suggestion' && <FundSuggestionWeightsTab />}
+
+      {['countries', 'states', 'districts', 'cities'].includes(activeTab) && (
+        <GeographyTab
+          key={activeTab}
+          level={activeTab}
+          createOpen={newGeographyOpen}
+          onCreate={() => setNewGeographyOpen(true)}
+          onCreateClose={() => setNewGeographyOpen(false)}
+        />
+      )}
         </Box>
       </Card>
 

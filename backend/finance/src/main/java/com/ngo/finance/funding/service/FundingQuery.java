@@ -1,12 +1,12 @@
 package com.ngo.finance.funding.service;
 
-import com.ngo.finance.donor.dto.response.FundProfileResponse;
-import com.ngo.finance.donor.dto.response.GrantDetailsResponse;
-import com.ngo.finance.donor.dto.response.GrantListResponse;
-import com.ngo.finance.donor.entity.GrantAgreement;
-import com.ngo.finance.donor.repository.GrantRepository;
-import com.ngo.finance.donor.service.FundProfileService;
-import com.ngo.finance.donor.service.GrantService;
+import com.ngo.finance.funding.dto.FundProfileResponse;
+import com.ngo.finance.funding.dto.GrantDetailsResponse;
+import com.ngo.finance.funding.dto.GrantListResponse;
+import com.ngo.finance.funding.entity.GrantAgreement;
+import com.ngo.finance.funding.repository.GrantRepository;
+import com.ngo.finance.funding.service.FundProfileService;
+import com.ngo.finance.funding.service.GrantService;
 import com.ngo.finance.funding.dto.FundingListItem;
 import com.ngo.finance.funding.dto.FundingResponse;
 import com.ngo.finance.funding.dto.FundingStage;
@@ -81,7 +81,8 @@ public class FundingQuery {
     }
 
     private FundingListItem toItem(FundProfileResponse profile, GrantListResponse grant) {
-        FundingStage stage = FundingStage.of(grant != null, grant != null ? grant.getIsApproved() : null);
+        FundingStage stage = FundingStage.of(grant != null, grant != null ? grant.getIsApproved() : null,
+                grant != null ? grant.getStatus() : null);
         List<FundProfileResponse.DisbursementRuleItem> rules = profile != null && profile.getDisbursementRules() != null
                 ? profile.getDisbursementRules() : List.of();
         FundProfileResponse.DisbursementRuleItem fc = rules.stream()

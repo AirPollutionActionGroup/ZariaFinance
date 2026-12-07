@@ -10,7 +10,7 @@ import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { RhfAutocomplete, RhfTextField, RhfSelect, RhfMultiSelect } from '../../../shared/components/index.js';
-import { geographyService } from '../services/geographyService.js';
+import { geographyService } from '../../geography/services/geographyService.js';
 import { formatDate } from '../../../lib/format/date.js';
 import { applyServerErrors } from '../../../lib/forms/applyServerErrors.js';
 import { useProgramme, useProgrammes } from '../hooks/useProgrammes.js';

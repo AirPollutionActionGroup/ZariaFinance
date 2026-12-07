@@ -10,12 +10,12 @@ describe('grantMapper', () => {
     expect(grant.fundClassLabel).toBe('Class A');
   });
 
-  it('labels completed and cancelled agreements from status, not the isActive flag', () => {
+  it('labels completed and terminated agreements from status, not the isActive flag', () => {
     const labels = [
       { id: 1, status: 'COMPLETED', isActive: false },
       { id: 2, status: 'CANCELLED', isActive: false },
     ].map((dto) => fromGrantDetailsResponse(dto).statusLabel);
-    expect(labels).toEqual(['Completed', 'Cancelled']);
+    expect(labels).toEqual(['Completed', 'Terminated']);
   });
 
   it('round-trips description and document path so an edit cannot wipe them', () => {

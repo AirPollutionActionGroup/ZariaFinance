@@ -81,7 +81,7 @@ function DetailsPanel({ profile, grant, donor, rule }) {
 }
 
 /** Each tranche: when, how much, and what has come in against it — opens its Inflow Budget line. */
-function TranchesPanel({ rule, receivedByTranche, hasAgreement }) {
+function TranchesPanel({ rule, receivedByTranche, hasAgreement, terminated }) {
   const instalments = rule ? instalmentsOf(rule) : [];
   const expectedTotal = instalments.reduce((s, t) => s + (Number(t.amountCriteria) || 0), 0);
   const gotTotal = instalments.reduce((s, t) => s + (receivedByTranche[String(t.id)]?.amount || 0), 0);
@@ -115,7 +115,7 @@ function TranchesPanel({ rule, receivedByTranche, hasAgreement }) {
           {instalments.map((t, i) => {
             const expected = Number(t.amountCriteria) || 0;
             const got = receivedByTranche[String(t.id)];
-            const status = trancheStatus({ expected, received: got?.amount || 0, expectedDate: t.expectedReleaseDate, hasAgreement });
+            const status = trancheStatus({ expected, received: got?.amount || 0, expectedDate: t.expectedReleaseDate, hasAgreement, terminated });
             const row = (
               <>
                 <Box sx={{ width: 22, height: 22, borderRadius: '50%', bgcolor: 'var(--card2)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
@@ -217,13 +217,13 @@ function overheadCapOf(profile) {
   return rule ? `${Number(rule.limitPercentage)}%` : null;
 }
 
-export function FundingOverview({ profile, grant, donor, receivedByTranche, historyQuery, onShowHistory }) {
+export function FundingOverview({ profile, grant, donor, receivedByTranche, historyQuery, onShowHistory, terminated = false }) {
   const rule = profile.disbursementRules?.[0];
   return (
     <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 360px' } }}>
       <DetailsPanel profile={profile} grant={grant} donor={donor} rule={rule} />
       <Stack spacing={2} sx={{ minWidth: 0 }}>
-        <TranchesPanel rule={rule} receivedByTranche={receivedByTranche} hasAgreement={Boolean(grant)} />
+        <TranchesPanel rule={rule} receivedByTranche={receivedByTranche} hasAgreement={Boolean(grant)} terminated={terminated} />
         <RecentChanges historyQuery={historyQuery} onShowHistory={onShowHistory} />
       </Stack>
     </Box>

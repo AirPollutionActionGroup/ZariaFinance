@@ -16,10 +16,17 @@ export const ACTION_COPY = {
     color: 'primary',
   },
   close: {
-    label: 'Close',
-    title: 'Close grant',
-    description: 'Close this grant agreement? No further transactions can reference it.',
+    label: 'Terminate',
+    title: 'Terminate grant',
+    description:
+      'Terminate this grant agreement? It ends here — no further transactions can reference it, and what has not been received is written off.',
     color: 'error',
+  },
+  reinstate: {
+    label: 'Reinstate',
+    title: 'Reinstate grant',
+    description: 'Reinstate this terminated grant agreement? It becomes active again and can take transactions.',
+    color: 'primary',
   },
   hold: {
     label: 'Put on hold',

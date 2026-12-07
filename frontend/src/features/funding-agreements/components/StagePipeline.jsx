@@ -20,10 +20,13 @@ const overlineSx = {
 export function StagePipeline({ records, activeStage, onStageClick }) {
   const byStage = Object.fromEntries(STAGES.map((s) => [s.key, { count: 0, committed: 0 }]));
   for (const r of records) {
-    byStage[r.stage].count += 1;
-    byStage[r.stage].committed += r.committed;
+    const bucket = byStage[r.stage];
+    if (!bucket) continue;
+    bucket.count += 1;
+    bucket.committed += r.committed;
   }
-  const total = records.reduce((sum, r) => sum + r.committed, 0);
+  // A terminated agreement no longer commits anything.
+  const total = records.filter((r) => r.stage !== 'terminated').reduce((sum, r) => sum + r.committed, 0);
   const donors = new Set(records.map((r) => r.donorId ?? r.donorName)).size;
 
   return (
@@ -47,6 +50,12 @@ export function StagePipeline({ records, activeStage, onStageClick }) {
             <Box component="span" sx={{ color: 'var(--warn)', fontWeight: 600 }}>
               {' '}
               · {byStage.terms.count} still need an agreement
+            </Box>
+          ) : null}
+          {byStage.terminated?.count ? (
+            <Box component="span">
+              {' '}
+              · {byStage.terminated.count} terminated, not counted
             </Box>
           ) : null}
         </Typography>
@@ -94,7 +103,7 @@ export function StagePipeline({ records, activeStage, onStageClick }) {
                   <Typography sx={{ ...overlineSx, color: active ? 'text.primary' : 'text.secondary' }}>
                     {stage.label}
                   </Typography>
-                  {index < STAGES.length - 1 ? (
+                  {index < STAGES.length - 1 && !STAGES[index + 1].offPath ? (
                     <ChevronRightIcon sx={{ fontSize: 14, color: 'text.disabled', display: { xs: 'none', md: 'block' } }} />
                   ) : null}
                 </Stack>

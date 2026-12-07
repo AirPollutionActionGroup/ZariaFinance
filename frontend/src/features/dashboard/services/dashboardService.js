@@ -101,8 +101,9 @@ export function grantsFromFunding(records) {
       startDate: r.startDate,
       endDate: r.endDate,
       status: r.agreementStatus,
+      stage: r.stage,
       isActive: r.active !== false,
-      statusLabel: r.active === false ? 'Closed' : r.stageLabel,
+      statusLabel: r.active === false ? 'Terminated' : r.stageLabel,
     }));
 }
 
@@ -124,4 +125,52 @@ export function grantsWithDonorStatusClash(donors, grants) {
   return grants.filter(
     (grant) => grant.isActive === true && inactiveDonorIds.has(grant.donorId),
   );
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 'YYYY-MM-DD' (or a Date) → midnight UTC of that day, for whole-day differences. */
+const dayOf = (v) => {
+  const d = v instanceof Date ? v : new Date(`${String(v).slice(0, 10)}T00:00:00Z`);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
+const todayUtc = (now) => Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+
+/**
+ * Inflow Budget lines still owed — the overdue ones (expected date before today)
+ * and those due within `days` — with what is outstanding on each (expected −
+ * received, never below 0). Rows: overdue first (most late first), then by date.
+ */
+export function receiptsDue(lines, now = new Date(), days = 30) {
+  const today = todayUtc(now);
+  const rows = (lines || [])
+    .filter((l) => l.expectedDate)
+    .map((l) => {
+      const outstanding = Math.max(0, (Number(l.expectedAmount) || 0) - (Number(l.actualAmount) || 0));
+      const diff = Math.round((dayOf(l.expectedDate) - today) / DAY_MS);
+      return {
+        id: l.id,
+        trancheCode: l.trancheCode || `Tranche ${l.id}`,
+        donor: l.donor || '—',
+        expectedDate: l.expectedDate,
+        outstanding,
+        daysLate: diff < 0 ? -diff : 0,
+        inDays: diff,
+      };
+    })
+    .filter((r) => r.outstanding > 0.005 && r.inDays <= days)
+    .sort((a, b) => a.inDays - b.inDays);
+  const sum = (list) => ({ count: list.length, amount: list.reduce((t, r) => t + r.outstanding, 0) });
+  return { rows, overdue: sum(rows.filter((r) => r.daysLate > 0)), dueSoon: sum(rows.filter((r) => r.daysLate === 0)) };
+}
+
+/** Agreements counted by funding stage (Approved / Pending approval …), largest first. */
+export function grantsByStage(grants) {
+  const counts = new Map();
+  for (const g of grants) {
+    const label = g.statusLabel || 'Unknown';
+    const row = counts.get(label) || { label, stage: g.stage || null, count: 0 };
+    row.count += 1;
+    counts.set(label, row);
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count);
 }

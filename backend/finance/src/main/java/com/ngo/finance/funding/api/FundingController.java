@@ -1,9 +1,9 @@
 package com.ngo.finance.funding.api;
 
 import com.ngo.finance.common.exception.ValidationException;
-import com.ngo.finance.donor.dto.request.ApproveGrantRequest;
-import com.ngo.finance.donor.dto.request.GrantRemarksRequest;
-import com.ngo.finance.donor.service.GrantService;
+import com.ngo.finance.funding.dto.ApproveGrantRequest;
+import com.ngo.finance.funding.dto.GrantRemarksRequest;
+import com.ngo.finance.funding.service.GrantService;
 import com.ngo.finance.funding.dto.FundingHistoryEntry;
 import com.ngo.finance.funding.dto.FundingListItem;
 import com.ngo.finance.funding.dto.FundingRequest;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeDashboardMetrics, fundingClassRows, grantsFromFunding, recentGrants } from './dashboardService.js';
+import { computeDashboardMetrics, fundingClassRows, grantsByStage, grantsFromFunding, receiptsDue, recentGrants } from './dashboardService.js';
 
 describe('computeDashboardMetrics', () => {
   it('aggregates donors and grants without inventing numbers, excluding Draft donors', () => {
@@ -82,6 +82,49 @@ describe('grantsFromFunding', () => {
     ]);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual(expect.objectContaining({ id: 11, grantCode: 'GA-1', agreementName: 'Clean air', totalGrantAmount: 1000, isActive: true, statusLabel: 'Approved' }));
-    expect(rows[1]).toEqual(expect.objectContaining({ id: 12, isActive: false, statusLabel: 'Closed' }));
+    expect(rows[1]).toEqual(expect.objectContaining({ id: 12, isActive: false, statusLabel: 'Terminated' }));
+  });
+});
+
+describe('receiptsDue', () => {
+  const now = new Date(2026, 11, 1); // 1 Dec 2026, local
+  const lines = [
+    { id: '1', trancheCode: 'T-LATE', donor: 'A', expectedDate: '2026-09-27', expectedAmount: 10000, actualAmount: null },
+    { id: '2', trancheCode: 'T-PART', donor: 'B', expectedDate: '2026-11-20', expectedAmount: 10000, actualAmount: 6000 },
+    { id: '3', trancheCode: 'T-PAID', donor: 'C', expectedDate: '2026-10-08', expectedAmount: 50000, actualAmount: 50000 },
+    { id: '4', trancheCode: 'T-OVER', donor: 'D', expectedDate: '2026-11-21', expectedAmount: 65635.5, actualAmount: 70000 },
+    { id: '5', trancheCode: 'T-SOON', donor: 'E', expectedDate: '2026-12-27', expectedAmount: 40000, actualAmount: null },
+    { id: '6', trancheCode: 'T-LATER', donor: 'F', expectedDate: '2027-01-15', expectedAmount: 5000, actualAmount: null },
+    { id: '7', trancheCode: 'T-TODAY', donor: 'G', expectedDate: '2026-12-01', expectedAmount: 100, actualAmount: null },
+  ];
+
+  it('lists what is still owed — late first, then due within the window', () => {
+    const { rows, overdue, dueSoon } = receiptsDue(lines, now, 30);
+    expect(rows.map((r) => r.trancheCode)).toEqual(['T-LATE', 'T-PART', 'T-TODAY', 'T-SOON']);
+    expect(rows[0]).toMatchObject({ outstanding: 10000, daysLate: 65 });
+    expect(rows[1]).toMatchObject({ outstanding: 4000, daysLate: 11 });
+    expect(rows[2]).toMatchObject({ daysLate: 0, inDays: 0 });
+    expect(overdue).toEqual({ count: 2, amount: 14000 });
+    expect(dueSoon).toEqual({ count: 2, amount: 40100 });
+  });
+
+  it('copes with no lines', () => {
+    expect(receiptsDue(undefined, now)).toEqual({ rows: [], overdue: { count: 0, amount: 0 }, dueSoon: { count: 0, amount: 0 } });
+  });
+});
+
+describe('grantsByStage', () => {
+  it('counts agreements per stage, largest first', () => {
+    const grants = [
+      { statusLabel: 'Approved', stage: 'approved' },
+      { statusLabel: 'Pending approval', stage: 'pending' },
+      { statusLabel: 'Pending approval', stage: 'pending' },
+      {},
+    ];
+    expect(grantsByStage(grants)).toEqual([
+      { label: 'Pending approval', stage: 'pending', count: 2 },
+      { label: 'Approved', stage: 'approved', count: 1 },
+      { label: 'Unknown', stage: null, count: 1 },
+    ]);
   });
 });
