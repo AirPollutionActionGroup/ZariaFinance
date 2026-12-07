@@ -7,18 +7,14 @@ import com.ngo.finance.funding.dto.CreateFundProfileRequest;
 import com.ngo.finance.funding.dto.FundProfileResponse;
 import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.funding.entity.GrantAgreement;
 import com.ngo.finance.funding.mapper.FundProfileMapper;
 import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.donor.repository.DonorRepository;
-import com.ngo.finance.funding.repository.GrantRepository;
 import com.ngo.finance.funding.service.FundProfileService;
 import com.ngo.finance.programme.entity.Programme;
 import com.ngo.finance.programme.repository.ProgrammeRepository;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -46,9 +42,6 @@ public class FundProfileServiceImpl implements FundProfileService {
     @Autowired
     private FundProfileMapper mapper;
 
-    @Autowired
-    private GrantRepository grantRepository;
-
     @Override
     public FundProfileResponse createProfile(Long donorId, CreateFundProfileRequest request) {
         log.info("Creating fund profile for donor id: {}", donorId);
@@ -75,43 +68,21 @@ public class FundProfileServiceImpl implements FundProfileService {
         if (!donorRepository.existsById(donorId)) {
             throw new ResourceNotFoundException("Donor", donorId);
         }
-        return toResponsesWithGrantCodes(
-                profileRepository.findByDonorId(donorId), grantRepository.findByDonorId(donorId));
+        return profileRepository.findByDonorId(donorId).stream().map(mapper::toResponse).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<FundProfileResponse> getAllProfiles() {
         log.debug("Fetching all fund profiles");
-        return toResponsesWithGrantCodes(profileRepository.findAllNewestFirst(), grantRepository.findAll());
+        return profileRepository.findAllNewestFirst().stream().map(mapper::toResponse).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public FundProfileResponse getProfileById(Long id) {
         log.debug("Fetching fund profile with id: {}", id);
-        FundProfileResponse response = mapper.toResponse(findOrThrow(id));
-        grantRepository.findByFundProfileId(id).stream().findFirst()
-                .ifPresent(grant -> response.setAssignedGrantCode(grant.getGrantCode()));
-        return response;
-    }
-
-    /** Maps profiles to responses, stamping each with the code of the grant it backs (if any). */
-    private List<FundProfileResponse> toResponsesWithGrantCodes(
-            List<DonorFundProfile> profiles, List<GrantAgreement> grants) {
-        // toMap with a merge function: a fund profile is meant to back at most one
-        // grant, but pre-existing data may still have more than one attached to it
-        // (predates that constraint) — keep the first rather than crash on lookup.
-        Map<Long, String> grantCodeByProfileId = grants.stream()
-                .filter(grant -> grant.getFundProfile() != null)
-                .collect(Collectors.toMap(
-                        grant -> grant.getFundProfile().getId(), GrantAgreement::getGrantCode,
-                        (first, second) -> first));
-
-        return profiles.stream()
-                .map(mapper::toResponse)
-                .peek(response -> response.setAssignedGrantCode(grantCodeByProfileId.get(response.getId())))
-                .toList();
+        return mapper.toResponse(findOrThrow(id));
     }
 
     @Override

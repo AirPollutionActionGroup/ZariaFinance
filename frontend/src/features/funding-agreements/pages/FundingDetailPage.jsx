@@ -78,11 +78,11 @@ function FundingHeader({ profile, grant, stage, donor, onAction }) {
       breadcrumbs={[
         { label: 'Funding Agreements', onClick: () => navigate('/funding') },
         { label: profile.donorName, onClick: () => navigate(`/donors/${profile.donorId}`) },
-        { label: grant?.grantCode || profile.profileCode },
+        { label: profile.profileCode },
       ]}
       icon={HandshakeOutlinedIcon}
       iconHint="Funding agreement"
-      eyebrow={[profile.profileCode, grant?.grantCode].filter(Boolean).join('  ·  ')}
+      eyebrow={profile.profileCode}
       title={grant?.agreementName || profile.purpose || profile.profileCode}
       status={
         <Stack direction="row" spacing={0.75}>
@@ -437,10 +437,10 @@ export function FundingDetailPage() {
           error={money.error}
           onRetry={money.retry}
           navigate={navigate}
-          exportName={`transactions-${grant.grantCode}`}
+          exportName={`transactions-${profile.profileCode}`}
         />
       ) : null}
-      {activeTab === 'history' ? <FundingHistory query={historyQuery} exportName={`change-history-${grant?.grantCode || profile.profileCode}`} /> : null}
+      {activeTab === 'history' ? <FundingHistory query={historyQuery} exportName={`change-history-${profile.profileCode}`} /> : null}
 
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 3 }}>
         {/* The change log knows the latest change of any kind (terms, agreement or status). */}

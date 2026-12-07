@@ -23,6 +23,8 @@ public class FcraRegisterEntry {
     private String foreignFundSourceType;
     private String foreignCountryName;
     private String bankAccountRef;
-    private String grantCode;
+    private Long grantId;
+    private String fundingCode;            // the fund profile's FP-… code
+    private String agreementName;
     private BigDecimal totalGrantAmount;    // always INR
 }

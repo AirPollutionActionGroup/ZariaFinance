@@ -46,9 +46,6 @@ public class FundProfileResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    /** Grant code of the grant agreement this profile already backs, if any (a profile backs at most one). */
-    private String assignedGrantCode;
-
     @Data
     @Builder
     @NoArgsConstructor
@@ -162,6 +159,10 @@ public class FundProfileResponse {
         private Long id;
         private String releaseCriteria;
         private String releaseCriteriaLabel;
+        /** The type's form: NONE | DATE | MILESTONE | THRESHOLD | DESCRIPTION. */
+        private String releaseCriteriaForm;
+        /** Whether the type allows a reminder. */
+        private Boolean releaseCriteriaNeedsReminder;
         private LocalDate releaseDate;
         private String milestoneName;
         private Long verificationSignOffRoleId;

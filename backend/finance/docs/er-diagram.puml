@@ -271,7 +271,6 @@ package "Donor & Grant Management" {
     * donor_id : BIGINT <<FK>>
     programme_id : BIGINT <<FK>>
     fund_profile_id : BIGINT <<FK>>
-    grant_code : VARCHAR(20) <<unique>>
     agreement_date / start_date / end_date : DATE
     total_grant_amount : DECIMAL(15,2)
     grant_currency : VARCHAR(10)

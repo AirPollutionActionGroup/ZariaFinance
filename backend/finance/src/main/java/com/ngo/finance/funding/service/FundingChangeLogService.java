@@ -149,7 +149,7 @@ public class FundingChangeLogService {
     }
 
     private static String agreementLine(GrantDetailsResponse a) {
-        StringBuilder s = new StringBuilder(a.getGrantCode() != null ? a.getGrantCode() : "Agreement");
+        StringBuilder s = new StringBuilder("Agreement");
         if (a.getAgreementDate() != null) {
             s.append(" · signed ").append(a.getAgreementDate().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", java.util.Locale.ENGLISH)));
         }

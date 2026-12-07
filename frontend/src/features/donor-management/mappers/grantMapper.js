@@ -37,7 +37,6 @@ export function fromGrantDetailsResponse(dto) {
 /** GrantDetailsResponse → edit-form values (strings, mirroring grantFormDefaults). */
 export function toGrantFormValues(grant) {
   return {
-    grantCode: grant.grantCode || '',
     donorId: grant.donorId != null ? String(grant.donorId) : '',
     fundProfileId: grant.fundProfileId != null ? String(grant.fundProfileId) : '',
     agreementName: grant.agreementName || '',

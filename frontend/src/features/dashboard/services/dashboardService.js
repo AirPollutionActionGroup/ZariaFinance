@@ -93,7 +93,7 @@ export function grantsFromFunding(records) {
     .map((r) => ({
       id: r.grantId,
       profileId: r.profileId,
-      grantCode: r.grantCode,
+      profileCode: r.profileCode,
       agreementName: r.title,
       donorId: r.donorId,
       donorName: r.donorName,

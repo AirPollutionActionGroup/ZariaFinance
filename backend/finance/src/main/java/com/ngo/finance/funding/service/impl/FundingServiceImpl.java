@@ -83,7 +83,7 @@ public class FundingServiceImpl implements FundingService {
         }
         changeLog.recordCreated(terms, agreement, request.getActor(), request.getChangeNote());
         log.info("Funding created: profile {} / agreement {}", terms.getProfileCode(),
-                agreement != null ? agreement.getGrantCode() : "—");
+                agreement != null ? agreement.getId() : "—");
         return FundingResponse.of(terms, agreement);
     }
 

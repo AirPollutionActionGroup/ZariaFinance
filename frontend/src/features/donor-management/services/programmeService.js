@@ -27,6 +27,19 @@ export const programmeService = {
     });
   },
 
+  /** Name, description, dates, states, cities and (for a project) the parent; code, type and status stay. */
+  async updateProgramme(id, formValues) {
+    return programmeApi.update(id, {
+      programmeName: formValues.programmeName.trim(),
+      description: formValues.description?.trim() || null,
+      parentProgrammeId: formValues.type === 'Project' ? formValues.parentProgrammeId : null,
+      startDate: formValues.startDate || null,
+      endDate: formValues.endDate || null,
+      stateIds: formValues.stateIds || [],
+      cityIds: formValues.cityIds || [],
+    });
+  },
+
   async activateProgramme(id) {
     await programmeApi.activate(id);
   },

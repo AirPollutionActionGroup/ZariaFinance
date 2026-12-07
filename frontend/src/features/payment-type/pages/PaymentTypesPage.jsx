@@ -35,7 +35,7 @@ export function PaymentTypesPage() {
 
   // Group State
   const [groupSearch, setGroupSearch] = useState('');
-  const [groupStatusFilter, setGroupStatusFilter] = useState('All');
+  const [groupStatusFilter, setGroupStatusFilter] = useState('Active');
   const [openGroupDialog, setOpenGroupDialog] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupStatus, setNewGroupStatus] = useState('Active');
@@ -43,7 +43,7 @@ export function PaymentTypesPage() {
   // Ledger State
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerGroupFilter, setLedgerGroupFilter] = useState('All');
-  const [ledgerStatusFilter, setLedgerStatusFilter] = useState('All');
+  const [ledgerStatusFilter, setLedgerStatusFilter] = useState('Active');
   const [openLedgerDialog, setOpenLedgerDialog] = useState(false);
   const [newLedgerName, setNewLedgerName] = useState('');
   const [newLedgerGroupId, setNewLedgerGroupId] = useState('');

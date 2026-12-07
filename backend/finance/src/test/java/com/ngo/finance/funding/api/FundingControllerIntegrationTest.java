@@ -18,7 +18,6 @@ import com.ngo.finance.funding.dto.CreateFundProfileRequest.ReleaseCriterionItem
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
 import com.ngo.finance.donor.entity.DonorMaster;
 import com.ngo.finance.funding.entity.GrantAgreement;
-import com.ngo.finance.funding.enums.CriterionType;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.common.enums.FundClass;
 import com.ngo.finance.common.enums.FundMode;
@@ -83,7 +82,7 @@ public class FundingControllerIntegrationTest {
                 .amountCriteria(new BigDecimal(amount))
                 .expectedReleaseDate(date)
                 .isFinalTranche(last)
-                .criteria(List.of(ReleaseCriterionItem.builder().releaseCriteria(CriterionType.ON_SIGNING).build()))
+                .criteria(List.of(ReleaseCriterionItem.builder().releaseCriteria("ON_SIGNING").build()))
                 .build();
     }
 
@@ -134,7 +133,7 @@ public class FundingControllerIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.stage").value("PENDING"))
                 .andExpect(jsonPath("$.terms.profileCode").value(matchesPattern("FP-\\d{4}-\\d{3,}")))
-                .andExpect(jsonPath("$.agreement.grantCode").value(matchesPattern("GA-2026-27-\\d{3}")))
+                .andExpect(jsonPath("$.agreement.grantCode").doesNotExist())
                 .andExpect(jsonPath("$.agreement.legacyCode").doesNotExist())
                 .andExpect(jsonPath("$.agreement.fundProfileId").isNumber())
                 .andExpect(jsonPath("$.agreement.totalGrantAmount").value(200000.00))
@@ -142,31 +141,26 @@ public class FundingControllerIntegrationTest {
                         .value("Funding Donor C1 · Clean air outreach · FY 2026-27"));
     }
 
-    /** Agreement numbers: GA-{financial year of the signed date}-{nnn}, one running sequence per year. */
+    /** Grant codes are retired: an agreement is known by its funding record (FP-…) and its name. */
     @Test
     @WithMockUser
-    void testAgreementNumbersFollowTheFinancialYear() throws Exception {
+    void testAgreementsHaveNoGrantCode() throws Exception {
         DonorMaster donor = seedDonor("C20", FundSourceDomicile.DOMESTIC);
-        String first = agreementCode(donor, LocalDate.of(2026, 11, 10));
-        String second = agreementCode(donor, LocalDate.of(2027, 2, 15)); // Feb 2027 is still FY 2026-27
-        String nextYear = agreementCode(donor, LocalDate.of(2027, 4, 1)); // April starts FY 2027-28
-
-        org.assertj.core.api.Assertions.assertThat(first).matches("GA-2026-27-\\d{3}");
-        org.assertj.core.api.Assertions.assertThat(second).matches("GA-2026-27-\\d{3}");
-        org.assertj.core.api.Assertions.assertThat(Integer.parseInt(second.substring(11)))
-                .isEqualTo(Integer.parseInt(first.substring(11)) + 1);
-        org.assertj.core.api.Assertions.assertThat(nextYear).matches("GA-2027-28-\\d{3}");
-    }
-
-    private String agreementCode(DonorMaster donor, LocalDate signedOn) throws Exception {
         AgreementPart part = agreement();
-        part.setAgreementDate(signedOn);
-        part.setStartDate(signedOn);
-        part.setEndDate(signedOn.plusYears(1));
-        return body(send(post("/api/v1/funding"), FundingRequest.builder()
+        part.setAgreementDate(LocalDate.of(2026, 11, 10));
+        part.setStartDate(LocalDate.of(2026, 11, 10));
+        part.setEndDate(LocalDate.of(2027, 11, 10));
+        send(post("/api/v1/funding"), FundingRequest.builder()
                         .donorId(donor.getId()).terms(terms()).agreement(part).build())
-                .andExpect(status().isCreated()))
-                .get("agreement").get("grantCode").asText();
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.agreement.id").isNumber())
+                .andExpect(jsonPath("$.agreement.grantCode").doesNotExist());
+
+        mockMvc.perform(get("/api/v1/funding").param("donorId", donor.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].grantId").isNumber())
+                .andExpect(jsonPath("$[0].grantCode").doesNotExist())
+                .andExpect(jsonPath("$[0].legacyCode").doesNotExist());
     }
 
     @Test
@@ -348,7 +342,7 @@ public class FundingControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.stage").value("PENDING"))
-                .andExpect(jsonPath("$.agreement.grantCode").exists());
+                .andExpect(jsonPath("$.agreement.id").isNumber());
 
         mockMvc.perform(get("/api/v1/funding").param("donorId", donor.getId().toString()))
                 .andExpect(status().isOk())
@@ -412,7 +406,7 @@ public class FundingControllerIntegrationTest {
                 .andExpect(status().isOk());
         h = history(id);
         org.assertj.core.api.Assertions.assertThat(h.get(0).get("action").asText()).isEqualTo("AGREEMENT_ADDED");
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("changes").get(0).get("to").asText()).matches("GA-\\d{4}-\\d{2}-\\d{3} · signed 10 Nov 2026.*");
+        org.assertj.core.api.Assertions.assertThat(h.get(0).get("changes").get(0).get("to").asText()).matches("Agreement · signed 10 Nov 2026.*");
 
         // Approving the agreement is a status step with its remarks.
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders

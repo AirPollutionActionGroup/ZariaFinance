@@ -102,7 +102,6 @@ public class FundSuggestionService {
                     fundProfileName(profile),
                     profile.getFundClass(),
                     grant == null ? null : grant.getId(),
-                    grant == null ? null : grant.getGrantCode(),
                     grant == null ? null : grant.getAgreementName(),
                     grant == null ? null : grant.getEndDate(),
                     grant == null ? null : grant.getTotalGrantAmount(),

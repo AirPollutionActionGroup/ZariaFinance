@@ -2,10 +2,8 @@ package com.ngo.finance.funding.service.impl;
 
 import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.common.exception.ValidationException;
-import com.ngo.finance.common.sequence.DocumentNumberService;
 import com.ngo.finance.funding.enums.FundingChangeAction;
 import com.ngo.finance.funding.service.FundingChangeLogService;
-import com.ngo.finance.common.sequence.DocumentNumberService.DocType;
 import com.ngo.finance.funding.dto.ApproveGrantRequest;
 import com.ngo.finance.funding.dto.CreateGrantRequest;
 import com.ngo.finance.funding.dto.GrantRemarksRequest;
@@ -20,7 +18,6 @@ import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.funding.repository.GrantRepository;
 import com.ngo.finance.funding.service.GrantService;
 import com.ngo.finance.userRegister.repository.UserRegisterRepo;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -49,9 +46,6 @@ public class GrantServiceImpl implements GrantService {
     private UserRegisterRepo userRegisterRepo;
 
     @Autowired
-    private DocumentNumberService documentNumbers;
-
-    @Autowired
     private FundingChangeLogService fundingChangeLog;
 
     /** A status step on the funding record's change history (agreements without a funding record have none). */
@@ -63,8 +57,7 @@ public class GrantServiceImpl implements GrantService {
     @Override
     public GrantDetailsResponse createGrant(CreateGrantRequest request) {
         GrantAgreement grant = grantMapper.toEntity(request);
-        grant.setGrantCode(resolveGrantCode(request));
-        log.info("Creating new grant with code: {}", grant.getGrantCode());
+        log.info("Creating new grant agreement for fund profile {}", request.getFundProfileId());
         applyFundProfile(grant, null, request.getFundProfileId());
         applyStatus(grant, request.getStatus());
         applyApproval(grant, request);
@@ -82,7 +75,6 @@ public class GrantServiceImpl implements GrantService {
         GrantAgreement grant = grantRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
 
-        // grantCode is the immutable business key; everything else is editable.
         // totalGrantAmount is absent by design — it comes from the fund profile.
         grant.setAgreementName(request.getAgreementName());
         grant.setAgreementDate(request.getAgreementDate());
@@ -114,7 +106,7 @@ public class GrantServiceImpl implements GrantService {
                 .findFirst()
                 .ifPresent(existing -> {
                     throw new ValidationException(
-                            "Fund profile is already attached to grant agreement " + existing.getGrantCode());
+                            "Fund profile is already attached to grant agreement \"" + existing.getAgreementName() + "\"");
                 });
 
         grant.setFundProfile(profile);
@@ -125,29 +117,6 @@ public class GrantServiceImpl implements GrantService {
                 .findFirst()
                 .map(DonorDisbursementRule::getTotalAmount)
                 .orElse(null));
-    }
-
-    /**
-     * Use the supplied code, or the next GA-{FY}-{nnn} for the agreement's
-     * financial year (April–March), e.g. GA-2026-27-023. Numbers come from
-     * document_sequence, so concurrent saves never share one; a number already
-     * taken by a hand-entered code is skipped.
-     */
-    private String resolveGrantCode(CreateGrantRequest request) {
-        if (request.getGrantCode() != null && !request.getGrantCode().isBlank()) {
-            return request.getGrantCode().trim();
-        }
-        return nextGrantCode(request.getAgreementDate());
-    }
-
-    /** Next free GA-{FY}-{nnn} for an agreement signed on {@code agreementDate}. */
-    public String nextGrantCode(LocalDate agreementDate) {
-        String fy = DocumentNumberService.financialYearOf(agreementDate);
-        String code;
-        do {
-            code = String.format("GA-%s-%03d", fy, documentNumbers.next(DocType.GRANT, fy));
-        } while (grantRepository.existsByGrantCode(code));
-        return code;
     }
 
     /**
@@ -216,15 +185,6 @@ public class GrantServiceImpl implements GrantService {
         log.debug("Fetching grant with id: {}", id);
         GrantAgreement grant = grantRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-        return toDetails(grant);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public GrantDetailsResponse getGrantByCode(String grantCode) {
-        log.debug("Fetching grant with code: {}", grantCode);
-        GrantAgreement grant = grantRepository.findByGrantCode(grantCode)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", "code", grantCode));
         return toDetails(grant);
     }
 

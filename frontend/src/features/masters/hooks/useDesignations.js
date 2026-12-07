@@ -17,6 +17,17 @@ export function useCreateDesignation() {
   });
 }
 
+export function useUpdateDesignation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...values }) => designationService.updateDesignation(id, values),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.designations.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.departments.all() });
+    },
+  });
+}
+
 /** activate | deactivate with shared invalidation. */
 export function useDesignationLifecycle() {
   const queryClient = useQueryClient();

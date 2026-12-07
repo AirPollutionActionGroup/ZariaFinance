@@ -1,7 +1,6 @@
 package com.ngo.finance.funding.dto;
 
 import com.ngo.finance.common.enums.FundMode;
-import com.ngo.finance.funding.enums.CriterionType;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.common.enums.FundClass;
 import com.ngo.finance.funding.enums.FxRateSource;
@@ -201,8 +200,9 @@ public class CreateFundProfileRequest {
     public static class ReleaseCriterionItem {
         private Long id;
 
-        @NotNull(message = "Release criteria is required")
-        private CriterionType releaseCriteria;
+        /** A release criterion type's code (Masters → Release criteria), e.g. ON_SIGNING. */
+        @jakarta.validation.constraints.NotBlank(message = "Release criteria is required")
+        private String releaseCriteria;
 
         /** FIXED_DATE. */
         private LocalDate releaseDate;

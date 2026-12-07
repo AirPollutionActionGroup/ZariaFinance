@@ -8,7 +8,11 @@ import com.ngo.finance.funding.dto.CreateFundProfileRequest.UtilisationRuleItem;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.funding.enums.RestrictionRuleType;
 import com.ngo.finance.funding.validator.annotation.ValidFundProfile;
+import com.ngo.finance.masters.releasecriteriontype.entity.ReleaseCriterionType;
+import com.ngo.finance.masters.releasecriteriontype.repository.ReleaseCriterionTypeRepository;
 import jakarta.validation.ConstraintValidator;
+import java.util.HashMap;
+import java.util.Map;
 import jakarta.validation.ConstraintValidatorContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,6 +27,10 @@ import java.util.List;
  */
 public class FundProfileValidator implements ConstraintValidator<ValidFundProfile, CreateFundProfileRequest> {
 
+    /** Release criterion types (Masters → Release criteria). Spring injects it into this validator. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ReleaseCriterionTypeRepository releaseCriterionTypeRepository;
+
     @Override
     public boolean isValid(CreateFundProfileRequest value, ConstraintValidatorContext context) {
         if (value == null) {
@@ -31,6 +39,10 @@ public class FundProfileValidator implements ConstraintValidator<ValidFundProfil
 
         context.disableDefaultConstraintViolation();
         boolean valid = true;
+        Map<String, ReleaseCriterionType> criterionTypes = new HashMap<>();
+        if (releaseCriterionTypeRepository != null) {
+            releaseCriterionTypeRepository.findAll().forEach(t -> criterionTypes.put(t.getCode(), t));
+        }
 
         if (Boolean.TRUE.equals(value.getProgrammeTied()) && value.getProgrammeId() == null) {
             error(context, "Programme is required when Programme-tied is enabled", "programmeId");
@@ -72,7 +84,7 @@ public class FundProfileValidator implements ConstraintValidator<ValidFundProfil
                     valid = false;
                 }
                 for (int i = 0; i < criteria.size(); i++) {
-                    valid = validateCriterion(criteria.get(i), context, d, c, i) && valid;
+                    valid = validateCriterion(criteria.get(i), criterionTypes, context, d, c, i) && valid;
                 }
             }
         }
@@ -221,7 +233,7 @@ public class FundProfileValidator implements ConstraintValidator<ValidFundProfil
             return false;
         }
         java.util.Set<Long> seenLines = new java.util.HashSet<>();
-        java.util.Map<Long, BigDecimal> yearTotals = new java.util.HashMap<>();
+        BigDecimal overall = BigDecimal.ZERO;
         for (int i = 0; i < lines.size(); i++) {
             var line = lines.get(i);
             if (line.getBudgetCategoryId() == null) {
@@ -241,22 +253,22 @@ public class FundProfileValidator implements ConstraintValidator<ValidFundProfil
                     error(context, "Must be between 0 and 100", "utilisationRules", u, "budgetLines", i, "limits", key);
                     valid = false;
                 } else {
-                    yearTotals.merge(year, pct, BigDecimal::add);
+                    overall = overall.add(pct);
                 }
             }
         }
-        // One year's limits across all lines may not add up to more than 100%.
-        for (Long year : years) {
-            BigDecimal total = yearTotals.getOrDefault(year, BigDecimal.ZERO);
-            if (total.compareTo(HUNDRED) > 0) {
-                for (int i = 0; i < lines.size(); i++) {
+        // Every line in every year shares the one commitment: together they may not pass 100%
+        // (otherwise a lump sum would be handed out once per year).
+        if (overall.compareTo(HUNDRED) > 0) {
+            String message = "Total " + overall.stripTrailingZeros().toPlainString() + "% across all years — max 100%";
+            for (int i = 0; i < lines.size(); i++) {
+                for (Long year : years) {
                     if (limitFor(lines.get(i), year) != null) {
-                        error(context, "Year total " + total.stripTrailingZeros().toPlainString() + "% — max 100%",
-                                "utilisationRules", u, "budgetLines", i, "limits", "fy" + year);
+                        error(context, message, "utilisationRules", u, "budgetLines", i, "limits", "fy" + year);
                     }
                 }
-                valid = false;
             }
+            valid = false;
         }
         return valid;
     }
@@ -279,21 +291,37 @@ public class FundProfileValidator implements ConstraintValidator<ValidFundProfil
     }
 
     /** The "Additional Fields" each release criterion's type requires. */
-    private boolean validateCriterion(ReleaseCriterionItem item, ConstraintValidatorContext context, int d, int c, int i) {
-        if (item.getReleaseCriteria() == null) {
-            return true; // @NotNull reports it
+    private boolean validateCriterion(ReleaseCriterionItem item, Map<String, ReleaseCriterionType> types,
+            ConstraintValidatorContext context, int d, int c, int i) {
+        if (isBlank(item.getReleaseCriteria())) {
+            return true; // @NotBlank reports it
+        }
+        ReleaseCriterionType type = types.get(item.getReleaseCriteria());
+        if (type == null) {
+            if (types.isEmpty()) {
+                return true; // the master is not reachable here; nothing to check against
+            }
+            error(context, "Unknown release criterion type",
+                    "disbursementRules", d, "trancheCriteria", c, "criteria", i, "releaseCriteria");
+            return false;
+        }
+        // A new criterion must use an active type; a saved one may keep a type since deactivated.
+        if (item.getId() == null && !Boolean.TRUE.equals(type.getStatus())) {
+            error(context, "'" + type.getName() + "' is no longer offered — pick another release criterion",
+                    "disbursementRules", d, "trancheCriteria", c, "criteria", i, "releaseCriteria");
+            return false;
         }
         boolean valid = true;
 
-        switch (item.getReleaseCriteria()) {
-            case FIXED_DATE -> {
+        switch (type.getForm()) {
+            case DATE -> {
                 if (item.getReleaseDate() == null) {
                     error(context, "Release date is required for a fixed-date criterion",
                             "disbursementRules", d, "trancheCriteria", c, "criteria", i, "releaseDate");
                     valid = false;
                 }
             }
-            case MILESTONE_BASED -> {
+            case MILESTONE -> {
                 if (isBlank(item.getMilestoneName())) {
                     error(context, "Milestone name is required",
                             "disbursementRules", d, "trancheCriteria", c, "criteria", i, "milestoneName");
@@ -305,7 +333,7 @@ public class FundProfileValidator implements ConstraintValidator<ValidFundProfil
                     valid = false;
                 }
             }
-            case UTILISATION_THRESHOLD -> {
+            case THRESHOLD -> {
                 if (item.getUtilisationPercentage() == null) {
                     error(context, "Utilisation % is required",
                             "disbursementRules", d, "trancheCriteria", c, "criteria", i, "utilisationPercentage");
@@ -317,32 +345,33 @@ public class FundProfileValidator implements ConstraintValidator<ValidFundProfil
                     valid = false;
                 }
             }
-            case OTHER -> {
+            case DESCRIPTION -> {
                 if (isBlank(item.getDescription())) {
-                    error(context, "Description is required for an 'Other' criterion",
+                    error(context, "Description is required for '" + type.getName() + "'",
                             "disbursementRules", d, "trancheCriteria", c, "criteria", i, "description");
                     valid = false;
                 }
             }
             default -> {
-                // ON_SIGNING and the report/approval types carry no extra fields.
+                // NONE: On Signing, the reports and approvals carry no extra fields.
             }
         }
 
-        valid = validateReminder(item, context, d, c, i) && valid;
+        valid = validateReminder(item, type, context, d, c, i) && valid;
         return valid;
     }
 
     /** Reminders chase a person; there is nobody to chase for a criterion nobody actions. */
-    private boolean validateReminder(ReleaseCriterionItem item, ConstraintValidatorContext context, int d, int c, int i) {
+    private boolean validateReminder(ReleaseCriterionItem item, ReleaseCriterionType type,
+            ConstraintValidatorContext context, int d, int c, int i) {
         if (!Boolean.TRUE.equals(item.getRemindSomeone())) {
             return true;
         }
         boolean valid = true;
 
-        if (!item.getReleaseCriteria().isHumanActioned()) {
+        if (!Boolean.TRUE.equals(type.getNeedsReminder())) {
             error(context,
-                    "A reminder cannot be set on " + item.getReleaseCriteria().getLabel()
+                    "A reminder cannot be set on " + type.getName()
                             + " — it is not actioned by a person",
                     "disbursementRules", d, "trancheCriteria", c, "criteria", i, "remindSomeone");
             return false;
