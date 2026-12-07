@@ -70,9 +70,9 @@ function CriterionTypeSelect({ control, path }) {
 /**
  * Single Criterion Box component matching the exact prototype HTML/UI spec.
  *
- * verificationRoleOptions / responsibleRoleOptions are the "who" — org-level
- * Designation rows (CFO, Programme Manager, …), fetched by the parent form via
- * useRoleDesignations() and managed from Master Configuration → Designation.
+ * verificationRoleOptions / responsibleRoleOptions are the "who": designations
+ * (org-level roles first), fetched by the parent form via useRoleDesignations()
+ * and managed from Master Configuration → Designation.
  */
 export function CriterionFields({
   control,
@@ -151,7 +151,7 @@ export function CriterionFields({
             <RhfTextField
               name={`${path}.releaseDate`}
               control={control}
-              label="Release date *"
+              label="Release date"
               required
               type="date"
               slotProps={{ inputLabel: { shrink: true } }}
@@ -165,7 +165,7 @@ export function CriterionFields({
               <RhfTextField
                 name={`${path}.milestoneName`}
                 control={control}
-                label="Milestone name *"
+                label="Milestone name"
                 placeholder="e.g. Teacher training completed"
                 required
               />
@@ -174,9 +174,10 @@ export function CriterionFields({
               <RhfSelect
                 name={`${path}.verificationRoleId`}
                 control={control}
-                label="Verification sign-off role *"
+                label="Verification sign-off role"
                 required
                 options={verificationRoleOptions}
+                helperText={verificationRoleOptions.length ? undefined : 'No roles yet: add a designation in Masters → Designation'}
               />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
@@ -198,7 +199,7 @@ export function CriterionFields({
               <RhfTextField
                 name={`${path}.utilisationPercent`}
                 control={control}
-                label="Utilisation % *"
+                label="Utilisation %"
                 required
                 type="number"
                 placeholder="80"
@@ -209,7 +210,7 @@ export function CriterionFields({
               <RhfSelect
                 name={`${path}.triggerBasis`}
                 control={control}
-                label="Trigger basis *"
+                label="Trigger basis"
                 required
                 options={TRIGGER_BASES}
               />
@@ -225,7 +226,7 @@ export function CriterionFields({
             <RhfTextField
               name={`${path}.description`}
               control={control}
-              label="Description *"
+              label="Description"
               placeholder="Describe the release condition…"
               required
             />
@@ -278,16 +279,17 @@ export function CriterionFields({
                   <RhfSelect
                     name={`${path}.reminder.responsibleRoleId`}
                     control={control}
-                    label="Responsible role *"
+                    label="Responsible role"
                     required
                     options={responsibleRoleOptions}
+                    helperText={responsibleRoleOptions.length ? undefined : 'No roles yet: add a designation in Masters → Designation'}
                   />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
                   <RhfTextField
                     name={`${path}.reminder.reminderLeadDays`}
                     control={control}
-                    label="Reminder lead time *"
+                    label="Reminder lead time"
                     required
                     type="number"
                     placeholder="7"
