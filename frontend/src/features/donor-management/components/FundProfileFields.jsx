@@ -25,7 +25,7 @@ import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import PieChartOutlineOutlinedIcon from '@mui/icons-material/PieChartOutlineOutlined';
-import { Controller, useFieldArray, useWatch } from 'react-hook-form';
+import { Controller, useFieldArray, useFormState, useWatch } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import { GeographyMultiSelect, RhfSelect, RhfTextField } from '../../../shared/components/index.js';
 import { useProgramme, useProgrammes } from '../hooks/useProgrammes.js';
@@ -255,12 +255,27 @@ export function FundProfileFields({
 
   const [geographiesOpen, setGeographiesOpen] = useState(false);
   const [utilisationRulesOpen, setUtilisationRulesOpen] = useState(false);
+  const { submitCount } = useFormState({ control });
 
   const utilisationRules = useFieldArray({ control, name: 'utilisationRules' });
   const tranches = useFieldArray({ control, name: 'tranches' });
   // A new form opens its first tranche; saved tranches (editing) start collapsed.
   const [expandedIndex, setExpandedIndex] = useState(() => (tranches.fields.some((t) => t.trancheCode) ? null : 0));
   const lumpSumCriteria = useFieldArray({ control, name: 'lumpSumCriteria' });
+
+  // After a save that failed validation, open whatever holds an error (a collapsed
+  // section or tranche hides its fields), so the form can scroll to the first one.
+  // Done while rendering, once per save attempt.
+  const [seenSubmitCount, setSeenSubmitCount] = useState(submitCount);
+  if (submitCount !== seenSubmitCount) {
+    setSeenSubmitCount(submitCount);
+    if (errors?.utilisationRules) setUtilisationRulesOpen(true);
+    if (errors?.selectedGeographies || errors?.selectedCities) setGeographiesOpen(true);
+    if (Array.isArray(errors?.tranches)) {
+      const first = errors.tranches.findIndex(Boolean);
+      if (first >= 0) setExpandedIndex(first);
+    }
+  }
   // A saved lump sum is one tranche on the server, with its own permanent code.
   const lumpSumTrancheCode = useWatch({ control, name: 'lumpSumTrancheCode' });
 
