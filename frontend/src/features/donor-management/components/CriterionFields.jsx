@@ -3,12 +3,27 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { Controller, useController, useWatch } from 'react-hook-form';
 import { RhfSelect, RhfTextField } from '../../../shared/components/index.js';
 import { useAllReleaseCriterionTypes } from '../../masters/hooks/useReleaseCriterionTypes.js';
-import { REPEAT_REMINDERS, TRIGGER_BASES, criterionFormOf } from '../mappers/disbursementMapper.js';
+import { REPEAT_REMINDERS, TRIGGER_BASES, criterionFormOf, emptyCriterion } from '../mappers/disbursementMapper.js';
+
+/** What a criterion row holds for its type; cleared when the type changes. */
+const CLEARED_FIELDS = [
+  'releaseDate',
+  'milestoneName',
+  'verificationRoleId',
+  'targetDate',
+  'utilisationPercent',
+  'triggerBasis',
+  'description',
+  'met',
+  'hasReminder',
+];
 
 /**
  * The criterion type dropdown. Types come from Masters → Release criteria: the active
  * ones in their order, plus this row's own type if it was deactivated since. Picking
- * one also stores its name, form and reminder flag on the row (for the chip and checks).
+ * one also stores its name, form and reminder flag on the row (for the chip and checks),
+ * and clears what was typed for the previous type, so no stale milestone, date or %
+ * is kept or saved.
  */
 function CriterionTypeSelect({ control, path }) {
   const { data: types = [] } = useAllReleaseCriterionTypes();
@@ -16,7 +31,15 @@ function CriterionTypeSelect({ control, path }) {
   const label = useController({ control, name: `${path}.criterionLabel` }).field;
   const form = useController({ control, name: `${path}.criterionForm` }).field;
   const needsReminder = useController({ control, name: `${path}.criterionNeedsReminder` }).field;
-  const hasReminder = useController({ control, name: `${path}.hasReminder` }).field;
+  // Every typed field, each reset on its own (setting the whole row object at once
+  // leaves this select showing its old value).
+  const blank = emptyCriterion();
+  const resets = [
+    ...CLEARED_FIELDS.map((k) => [`${path}.${k}`, blank[k]]),
+    ...Object.entries(blank.reminder).map(([k, v]) => [`${path}.reminder.${k}`, v]),
+  ];
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- fixed list, same order every render
+  const clearers = resets.map(([name, v]) => [useController({ control, name }).field, v]);
 
   const options = types.filter((t) => t.status === 'ACTIVE' || t.code === field.value);
   if (field.value && !options.some((t) => t.code === field.value)) {
@@ -33,12 +56,13 @@ function CriterionTypeSelect({ control, path }) {
       inputRef={field.ref}
       onBlur={field.onBlur}
       onChange={(e) => {
+        if (e.target.value === field.value) return;
         const type = types.find((t) => t.code === e.target.value);
+        clearers.forEach(([f, v]) => f.onChange(v));
         field.onChange(e.target.value);
         label.onChange(type?.name || '');
         form.onChange(type?.form || '');
         needsReminder.onChange(Boolean(type?.needsReminder));
-        if (!type?.needsReminder) hasReminder.onChange(false);
       }}
       error={Boolean(fieldState.error)}
       helperText={fieldState.error?.message || ' '}

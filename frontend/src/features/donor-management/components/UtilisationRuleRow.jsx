@@ -1,9 +1,9 @@
-import { Box, Button, Grid, IconButton, InputAdornment, Stack, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Grid, IconButton, InputAdornment, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { useEffect, useRef, useState } from 'react';
-import { Controller, useFieldArray, useFormState, useWatch } from 'react-hook-form';
+import { Controller, useController, useFieldArray, useFormState, useWatch } from 'react-hook-form';
 import { RhfMultiSelect, RhfSelect, RhfTextField } from '../../../shared/components/index.js';
 import { UTILISATION_RULE_TYPES } from '../constants.js';
 import { useBudgetCategories } from '../../masters/hooks/useBudgetCategories.js';
@@ -14,6 +14,10 @@ const percentSlotProps = {
   htmlInput: { min: 0, max: 100, step: '0.01' },
   input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
 };
+
+/** A limit outside 0–100 is shown as an error while typing, not only on save. */
+const RANGE_MESSAGE = 'Must be between 0 and 100';
+const outOfRange = (v) => v !== '' && v != null && Number.isFinite(Number(v)) && (Number(v) < 0 || Number(v) > 100);
 
 /** Form key for one year's limit on a budget line. Prefixed so react-hook-form doesn't read the id as an array index. */
 const yearLimitKey = (financialYearId) => `fy${financialYearId}`;
@@ -58,8 +62,73 @@ function RuleCard({ index, title, summary, onRemove, children }) {
   );
 }
 
+/**
+ * Rule type. Changing it clears what was entered for the previous type (name, limit,
+ * description, years and budget lines), so no old value is kept or saved.
+ */
 function RuleTypeSelect({ control, path }) {
-  return <RhfSelect name={`${path}.ruleType`} control={control} label="Rule type" required options={UTILISATION_RULE_TYPES} />;
+  const { field, fieldState } = useController({ control, name: `${path}.ruleType` });
+  const otherRuleType = useController({ control, name: `${path}.otherRuleType` }).field;
+  const limitPercentage = useController({ control, name: `${path}.limitPercentage` }).field;
+  const description = useController({ control, name: `${path}.description` }).field;
+  const financialYearIds = useController({ control, name: `${path}.financialYearIds` }).field;
+  const budgetLines = useController({ control, name: `${path}.budgetLines` }).field;
+  return (
+    <TextField
+      select
+      fullWidth
+      required
+      label="Rule type"
+      value={field.value ?? ''}
+      inputRef={field.ref}
+      onBlur={field.onBlur}
+      onChange={(e) => {
+        if (e.target.value === field.value) return;
+        otherRuleType.onChange('');
+        limitPercentage.onChange('');
+        description.onChange('');
+        financialYearIds.onChange([]);
+        budgetLines.onChange([]);
+        field.onChange(e.target.value);
+      }}
+      error={Boolean(fieldState.error)}
+      helperText={fieldState.error?.message || ' '}
+    >
+      {UTILISATION_RULE_TYPES.map((t) => (
+        <MenuItem key={t.value} value={t.value}>
+          {t.label}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
+}
+
+/** The single Limit % of an Admin / Overhead or Other rule. */
+function LimitField({ control, path }) {
+  return (
+    <Controller
+      name={`${path}.limitPercentage`}
+      control={control}
+      render={({ field: { ref, ...field }, fieldState }) => {
+        const bad = outOfRange(field.value);
+        return (
+          <TextField
+            {...field}
+            inputRef={ref}
+            value={field.value ?? ''}
+            label="Limit"
+            required
+            type="number"
+            placeholder="e.g. 10"
+            slotProps={percentSlotProps}
+            error={Boolean(fieldState.error) || bad}
+            helperText={fieldState.error?.message || (bad ? RANGE_MESSAGE : ' ')}
+            fullWidth
+          />
+        );
+      }}
+    />
+  );
 }
 
 function DescriptionField({ control, path }) {
@@ -88,6 +157,7 @@ function YearLimit({ control, name, fy, base }) {
       control={control}
       render={({ field, fieldState }) => {
         const pct = field.value === '' || field.value == null ? null : Number(field.value);
+        const bad = outOfRange(field.value);
         const derived = base && pct != null && Number.isFinite(pct) ? Math.round((base * pct) / 100) : '';
         return (
           <>
@@ -104,8 +174,8 @@ function YearLimit({ control, name, fy, base }) {
               size="small"
               type="number"
               placeholder="e.g. 10"
-              error={Boolean(fieldState.error)}
-              helperText={fieldState.error?.message || ' '}
+              error={Boolean(fieldState.error) || bad}
+              helperText={fieldState.error?.message || (bad ? RANGE_MESSAGE : ' ')}
               slotProps={{
                 ...percentSlotProps,
                 htmlInput: { ...percentSlotProps.htmlInput, 'aria-label': `${fy.code} limit %` },
@@ -362,15 +432,7 @@ function SimpleRuleFields({ control, path, ruleType }) {
       ) : null}
       {showLimit ? (
         <Grid size={{ xs: 12, sm: 4 }}>
-          <RhfTextField
-            name={`${path}.limitPercentage`}
-            control={control}
-            label="Limit"
-            required
-            type="number"
-            placeholder="e.g. 10"
-            slotProps={percentSlotProps}
-          />
+          <LimitField control={control} path={path} />
         </Grid>
       ) : null}
       <Grid size={{ xs: 12 }}>
