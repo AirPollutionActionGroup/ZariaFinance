@@ -15,6 +15,17 @@ export const donorTypeService = {
     return fromDonorTypeResponse(await donorTypeApi.create(toCreateDonorTypeRequest(formValues)));
   },
 
+  /** Name and the allowed fund sources / contribution types (status has its own activate / deactivate). */
+  async updateDonorType(id, values) {
+    return fromDonorTypeResponse(
+      await donorTypeApi.update(id, {
+        name: values.name.trim(),
+        allowedFundSourceDomiciles: values.allowedFundSourceDomiciles || [],
+        allowedContributionTypes: values.allowedContributionTypes || [],
+      }),
+    );
+  },
+
   async activateDonorType(id) {
     await donorTypeApi.activate(id);
   },

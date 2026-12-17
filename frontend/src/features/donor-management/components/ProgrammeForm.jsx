@@ -125,8 +125,12 @@ function formatDuration(startDate, endDate) {
   return `Runs ${days + 1} ${days === 0 ? 'day' : 'days'}`;
 }
 
-/** The Programme/Project create form. */
-export function ProgrammeForm({ defaultValues, onSubmit, submitting, submitError, onCancel }) {
+/**
+ * The Programme/Project form. `mode="edit"` (with `code`) edits an existing one: the type can't
+ * be switched and status stays on its page's status bar, so both are left out of the form.
+ */
+export function ProgrammeForm({ defaultValues, onSubmit, submitting, submitError, onCancel, mode = 'create', code = null, selfId = null }) {
+  const editing = mode === 'edit';
   const [stateOptions, setStateOptions] = useState([]);
 
   useEffect(() => {
@@ -140,7 +144,7 @@ export function ProgrammeForm({ defaultValues, onSubmit, submitting, submitError
   // A parent must itself be a Programme, not a Project (the backend enforces the same rule) —
   // any lifecycle status is fine, a Planned/On Hold programme can still have projects under it.
   const programmeOptions = (programmesQuery.data || [])
-    .filter((programme) => programme.type !== 'Project')
+    .filter((programme) => programme.type !== 'Project' && String(programme.id) !== String(selfId))
     .map((programme) => ({ value: String(programme.id), label: programme.programmeName }));
 
   const { control, handleSubmit, setError, setValue, getValues } = useForm({
@@ -199,14 +203,18 @@ export function ProgrammeForm({ defaultValues, onSubmit, submitting, submitError
     return stateOptions.filter((option) => parentStateIds.has(String(option.value)));
   }, [isProject, parentStateIds, stateOptions]);
 
+  // Drop picked states that aren't offered — but only once the options have loaded, or an
+  // edit would lose its saved states on the first render.
+  const stateOptionsReady = stateOptions.length > 0 && (!isProject || !selectedParentId || Boolean(parentQuery.data));
   useEffect(() => {
+    if (!stateOptionsReady) return;
     const validIds = new Set(effectiveStateOptions.map((s) => s.value));
     const currentStateIds = getValues('stateIds') || [];
     const filtered = currentStateIds.filter((id) => validIds.has(id));
     if (filtered.length !== currentStateIds.length) {
       setValue('stateIds', filtered);
     }
-  }, [effectiveStateOptions, setValue, getValues]);
+  }, [effectiveStateOptions, stateOptionsReady, setValue, getValues]);
 
   // City options are the union of cities across every selected state, further
   // narrowed to the parent's own cities for a Project.
@@ -228,14 +236,17 @@ export function ProgrammeForm({ defaultValues, onSubmit, submitting, submitError
     return all.filter((option) => parentCityIds.has(String(option.value)));
   }, [citiesQuery.data, parentCityIds]);
 
+  const cityOptionsReady =
+    (selectedStateIds.length === 0 || Boolean(citiesQuery.data)) && !citiesQuery.isFetching && (!isProject || !selectedParentId || Boolean(parentQuery.data));
   useEffect(() => {
+    if (!cityOptionsReady) return;
     const validIds = new Set(cityOptions.map((c) => c.value));
     const currentCityIds = getValues('cityIds') || [];
     const filtered = currentCityIds.filter((id) => validIds.has(id));
     if (filtered.length !== currentCityIds.length) {
       setValue('cityIds', filtered);
     }
-  }, [cityOptions, setValue, getValues]);
+  }, [cityOptions, cityOptionsReady, setValue, getValues]);
 
   const submit = handleSubmit(async (values) => {
     if (isProject && parentStartDate && values.startDate && values.startDate < parentStartDate) {
@@ -277,17 +288,26 @@ export function ProgrammeForm({ defaultValues, onSubmit, submitting, submitError
       >
         <Box>
           <Typography variant="h6" component="h2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
-            {kindTitle} details
+            {editing ? `Edit ${kindLabel}` : `${kindTitle} details`}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {TYPE_OPTION[selectedType]?.hint}
           </Typography>
         </Box>
-        <Controller
-          name="type"
-          control={control}
-          render={({ field }) => <TypeSwitch value={field.value} onChange={field.onChange} />}
-        />
+        {editing ? (
+          <Typography
+            component="code"
+            sx={{ fontSize: 12.5, fontWeight: 700, px: 1.25, py: 0.5, borderRadius: 5, border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
+          >
+            {kindTitle} · {code}
+          </Typography>
+        ) : (
+          <Controller
+            name="type"
+            control={control}
+            render={({ field }) => <TypeSwitch value={field.value} onChange={field.onChange} />}
+          />
+        )}
       </Stack>
 
       <Box sx={{ p: 3, bgcolor: 'action.hover' }}>
@@ -383,13 +403,15 @@ export function ProgrammeForm({ defaultValues, onSubmit, submitting, submitError
                     {parentWindow ? `Parent runs ${parentWindow}` : null}
                   </Box>
                 ) : null}
-                <RhfSelect
-                  name="status"
-                  control={control}
-                  label="Status"
-                  options={STATUS_OPTIONS}
-                  helperText="Can be changed later from its page."
-                />
+                {editing ? null : (
+                  <RhfSelect
+                    name="status"
+                    control={control}
+                    label="Status"
+                    options={STATUS_OPTIONS}
+                    helperText="Can be changed later from its page."
+                  />
+                )}
               </Stack>
             </Panel>
           </Grid>
@@ -461,14 +483,18 @@ export function ProgrammeForm({ defaultValues, onSubmit, submitting, submitError
       >
         <Stack direction="row" spacing={0.75} alignItems="center" sx={{ color: 'text.secondary' }}>
           <InfoOutlinedIcon sx={{ fontSize: 16 }} />
-          <Typography variant="caption">The {kindLabel} code is assigned automatically when you save.</Typography>
+          <Typography variant="caption">
+            {editing
+              ? `The code and type stay as they are; change the status from the ${kindLabel}'s page.`
+              : `The ${kindLabel} code is assigned automatically when you save.`}
+          </Typography>
         </Stack>
         <Stack direction="row" spacing={1.5} justifyContent="flex-end">
           <Button color="inherit" onClick={onCancel} disabled={submitting}>
             Cancel
           </Button>
           <Button type="submit" variant="contained" disabled={submitting} sx={{ px: 3 }}>
-            {submitting ? 'Saving…' : `Save ${kindLabel}`}
+            {submitting ? 'Saving…' : editing ? 'Save changes' : `Save ${kindLabel}`}
           </Button>
         </Stack>
       </Stack>

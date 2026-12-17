@@ -38,8 +38,6 @@ public class FundSuggestionResponse {
 
     private Long grantId;
 
-    private String grantCode;
-
     private String grantName;
 
     private LocalDate grantEndDate;

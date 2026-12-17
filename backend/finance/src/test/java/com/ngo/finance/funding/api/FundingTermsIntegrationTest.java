@@ -17,7 +17,6 @@ import com.ngo.finance.funding.dto.CreateFundProfileRequest.ReleaseCriterionItem
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.UtilisationRuleItem;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.funding.enums.CriterionType;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.common.enums.FundSourceDomicile;
 import com.ngo.finance.common.enums.FundClass;
@@ -104,7 +103,7 @@ public class FundingTermsIntegrationTest {
                 .expectedReleaseDate(date)
                 .isFinalTranche(finalTranche)
                 .criteria(List.of(ReleaseCriterionItem.builder()
-                        .releaseCriteria(CriterionType.ON_SIGNING)
+                        .releaseCriteria("ON_SIGNING")
                         .build()))
                 .build();
     }
@@ -302,7 +301,7 @@ public class FundingTermsIntegrationTest {
                         .trancheCriteria(List.of(TrancheCriterionItem.builder()
                                 .amountCriteria(new BigDecimal("100000.00"))
                                 .criteria(List.of(ReleaseCriterionItem.builder()
-                                        .releaseCriteria(CriterionType.MILESTONE_BASED)
+                                        .releaseCriteria("MILESTONE_BASED")
                                         .build()))
                                 .build()))
                         .build()))
@@ -331,7 +330,7 @@ public class FundingTermsIntegrationTest {
                         .trancheCriteria(List.of(TrancheCriterionItem.builder()
                                 .amountCriteria(new BigDecimal("100000.00"))
                                 .criteria(List.of(ReleaseCriterionItem.builder()
-                                        .releaseCriteria(CriterionType.ON_SIGNING)
+                                        .releaseCriteria("ON_SIGNING")
                                         .remindSomeone(true)
                                         .responsibleRoleId(designationIdFor("CFO"))
                                         .reminderLeadTime(7)
@@ -614,7 +613,7 @@ public class FundingTermsIntegrationTest {
         Long travel = testCategory("Travel (test BL1)");
 
         String created = createTerms(donor, withRules(budgetLineRule(years,
-                        line(personnel, y1, "50", y2, "40"),
+                        line(personnel, y1, "40", y2, "30"),
                         line(travel, y1, "10", y2, "12"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.terms.utilisationRules[0].ruleType").value("BUDGET_LINE"))
@@ -625,8 +624,8 @@ public class FundingTermsIntegrationTest {
                 .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines.length()").value(2))
                 .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].budgetCategoryName").value("Personnel (test BL1)"))
                 .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[0].financialYearId").value(y1))
-                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[0].limitPercentage").value(50))
-                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[1].limitPercentage").value(40))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[0].limitPercentage").value(40))
+                .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[0].limits[1].limitPercentage").value(30))
                 .andExpect(jsonPath("$.terms.utilisationRules[0].budgetLines[1].limits[1].limitPercentage").value(12))
                 .andReturn().getResponse().getContentAsString();
         long id = objectMapper.readTree(created).path("id").asLong();
@@ -642,7 +641,7 @@ public class FundingTermsIntegrationTest {
 
     @Test
     @WithMockUser
-    void testBudgetLineYearTotalMayNotPass100Percent() throws Exception {
+    void testBudgetLineTotalAcrossAllYearsMayNotPass100Percent() throws Exception {
         DonorMaster donor = seedDonor("BL2");
         List<Long> years = twoYears();
         Long y1 = years.get(0);
@@ -650,15 +649,20 @@ public class FundingTermsIntegrationTest {
         Long a = testCategory("Line A (test BL2)");
         Long b = testCategory("Line B (test BL2)");
 
+        // Each year alone is 100%, but both years share one commitment: 200% in all.
         createTerms(donor, withRules(budgetLineRule(years,
-                        line(a, y1, "60", y2, "40"),
-                        line(b, y1, "50", y2, "60"))))
+                        line(a, y1, "90", y2, "80"),
+                        line(b, y1, "10", y2, "20"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.0.limits.fy" + y1 + "']")
-                        .value("Year total 110% — max 100%"))
-                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.1.limits.fy" + y1 + "']").exists())
-                // The other year is exactly 100%: allowed.
-                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.0.limits.fy" + y2 + "']").doesNotExist());
+                        .value("Total 200% across all years — max 100%"))
+                .andExpect(jsonPath("$.errors['terms.utilisationRules.0.budgetLines.1.limits.fy" + y2 + "']").exists());
+
+        // Exactly 100% across the years is allowed.
+        createTerms(donor, withRules(budgetLineRule(years,
+                        line(a, y1, "45", y2, "35"),
+                        line(b, y1, "10", y2, "10"))))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -764,5 +768,76 @@ public class FundingTermsIntegrationTest {
                 .andExpect(jsonPath("$.terms.geographies.length()").value(1))
                 .andExpect(jsonPath("$.terms.geographies[0].cityId").value((int) ids[0]));
         entityManager.flush();
+    }
+
+    // ---- Release criteria come from the master (Masters → Release criteria)
+
+    @Autowired
+    private com.ngo.finance.masters.releasecriteriontype.repository.ReleaseCriterionTypeRepository releaseCriterionTypeRepository;
+
+    private String customType(String code, com.ngo.finance.masters.releasecriteriontype.enums.CriterionForm form,
+            boolean needsReminder, boolean active) {
+        releaseCriterionTypeRepository.save(com.ngo.finance.masters.releasecriteriontype.entity.ReleaseCriterionType.builder()
+                .code(code).name(code + " name").form(form).needsReminder(needsReminder).sortOrder(500).status(active).build());
+        return code;
+    }
+
+    private CreateFundProfileRequest lumpSumWith(ReleaseCriterionItem criterion) {
+        return baseProfile()
+                .purpose("Custom criterion test")
+                .disbursementRules(List.of(DisbursementRuleItem.builder()
+                        .totalAmount(new BigDecimal("90000.00"))
+                        .disbursementType(DisbursementType.LUMP_SUM)
+                        .receivingDate(LocalDate.of(2026, 4, 1))
+                        .trancheCriteria(List.of(TrancheCriterionItem.builder()
+                                .amountCriteria(new BigDecimal("90000.00"))
+                                .expectedReleaseDate(LocalDate.of(2026, 4, 1))
+                                .isFinalTranche(true)
+                                .criteria(List.of(criterion))
+                                .build()))
+                        .build()))
+                .build();
+    }
+
+    private static final String CRITERION = "terms.disbursementRules.0.trancheCriteria.0.criteria.0.";
+
+    @Test
+    @WithMockUser
+    void testACustomCriterionTypeAsksForItsFormsFields() throws Exception {
+        DonorMaster donor = seedDonor("RC1");
+        String code = customType("BOARD_DATE_RC1", com.ngo.finance.masters.releasecriteriontype.enums.CriterionForm.DATE, false, true);
+
+        // Its form is DATE: a release date is required.
+        createTerms(donor, lumpSumWith(ReleaseCriterionItem.builder().releaseCriteria(code).build()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['" + CRITERION + "releaseDate']").exists());
+
+        // With it, it saves and reads back with the master's name and form.
+        createTerms(donor, lumpSumWith(ReleaseCriterionItem.builder().releaseCriteria(code)
+                        .releaseDate(LocalDate.of(2026, 5, 1)).build()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.terms.disbursementRules[0].trancheCriteria[0].criteria[0].releaseCriteria").value(code))
+                .andExpect(jsonPath("$.terms.disbursementRules[0].trancheCriteria[0].criteria[0].releaseCriteriaLabel").value(code + " name"))
+                .andExpect(jsonPath("$.terms.disbursementRules[0].trancheCriteria[0].criteria[0].releaseCriteriaForm").value("DATE"));
+
+        // It does not need a reminder, so none may be set.
+        createTerms(donor, lumpSumWith(ReleaseCriterionItem.builder().releaseCriteria(code)
+                        .releaseDate(LocalDate.of(2026, 5, 1)).remindSomeone(true).build()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['" + CRITERION + "remindSomeone']").exists());
+    }
+
+    @Test
+    @WithMockUser
+    void testUnknownAndInactiveCriterionTypesAreRefusedForNewCriteria() throws Exception {
+        DonorMaster donor = seedDonor("RC2");
+        createTerms(donor, lumpSumWith(ReleaseCriterionItem.builder().releaseCriteria("NO_SUCH_TYPE").build()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['" + CRITERION + "releaseCriteria']").value("Unknown release criterion type"));
+
+        String retired = customType("RETIRED_RC2", com.ngo.finance.masters.releasecriteriontype.enums.CriterionForm.NONE, false, false);
+        createTerms(donor, lumpSumWith(ReleaseCriterionItem.builder().releaseCriteria(retired).build()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['" + CRITERION + "releaseCriteria']").exists());
     }
 }

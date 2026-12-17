@@ -417,7 +417,7 @@ export function CreditNoteCreatePage() {
           bankAccount: snapshot(bankAccountOptions, form.bankAccountId),
           donor: snapshot(donorOptions, form.donorId),
           fundProfile: snapshot(fundOptions, form.fundId),
-          grant: assignedGrant ? { id: assignedGrant.id, name: assignedGrant.grantCode } : null,
+          grant: assignedGrant ? { id: assignedGrant.id, name: assignedGrant.agreementName || 'Grant agreement' } : null,
           disbursementType: disbursementTypeLabel || null,
           tranche: isTranched ? snapshot(trancheOptions, form.trancheId) : null,
           ...(fc ? { currency: fc.currency, foreignAmount: fcAmountNum, fxRate: fcRateNum } : {}),

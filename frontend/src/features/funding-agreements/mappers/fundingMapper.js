@@ -57,8 +57,6 @@ export function fromFundingListItem(item) {
     profileId: item.profileId ?? null,
     grantId: item.grantId ?? null,
     profileCode: item.profileCode || null,
-    grantCode: item.grantCode || null,
-    legacyCode: item.legacyCode || null,
     donorId: item.donorId ?? null,
     donorName: item.donorName || '—',
     title: item.title || null,

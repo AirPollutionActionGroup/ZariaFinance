@@ -486,8 +486,8 @@ function movementWarning(code, profile) {
 }
 
 /**
- * A Budget line rule: each line with its % and amount per financial year, and each
- * year's total across the lines.
+ * A Budget line rule: each line with its % and amount per financial year, each
+ * year's total across the lines, and the total of all years (they share one commitment).
  */
 function BudgetLineLimits({ rule, committed }) {
   const years = rule.financialYears || [];
@@ -541,6 +541,15 @@ function BudgetLineLimits({ rule, committed }) {
           </Box>
         </Box>
       </Box>
+      {years.length > 1 ? (
+        <Typography sx={{ fontSize: 12.5, mt: 1 }}>
+          <Box component="span" sx={{ color: 'text.secondary' }}>Total across all years </Box>
+          <strong>{Number(totals.reduce((s, t) => s + t, 0).toFixed(2))}%</strong>
+          {amountOf(totals.reduce((s, t) => s + t, 0)) ? (
+            <Box component="span" sx={{ color: 'text.secondary' }}> · {amountOf(totals.reduce((s, t) => s + t, 0))}</Box>
+          ) : null}
+        </Typography>
+      ) : null}
     </Box>
   );
 }

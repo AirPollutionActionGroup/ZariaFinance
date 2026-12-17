@@ -20,7 +20,6 @@ import com.ngo.finance.funding.dto.CreateFundProfileRequest.DisbursementRuleItem
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.ReleaseCriterionItem;
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.funding.enums.CriterionType;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.common.enums.FundClass;
 import com.ngo.finance.common.enums.FundMode;
@@ -265,7 +264,7 @@ public class DebitNoteImportIntegrationTest {
                         .receivingDate(LocalDate.of(2026, 6, 1))
                         .trancheCriteria(List.of(TrancheCriterionItem.builder()
                                 .amountCriteria(new BigDecimal("5000")).expectedReleaseDate(LocalDate.of(2026, 6, 1)).isFinalTranche(true)
-                                .criteria(List.of(ReleaseCriterionItem.builder().releaseCriteria(CriterionType.ON_SIGNING).build()))
+                                .criteria(List.of(ReleaseCriterionItem.builder().releaseCriteria("ON_SIGNING").build()))
                                 .build()))
                         .build()))
                 .build();

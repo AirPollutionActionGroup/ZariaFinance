@@ -433,7 +433,7 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
           ledger: snapshot(ledgerOptions, form.ledgerId),
           donor: snapshot(donorOptions, form.donorId),
           fundProfile: snapshot(fundOptions, form.fundId),
-          grant: assignedGrant ? { id: assignedGrant.id, name: assignedGrant.grantCode } : null,
+          grant: assignedGrant ? { id: assignedGrant.id, name: assignedGrant.agreementName || 'Grant agreement' } : null,
           reference: form.reference,
           tallyVoucherType: form.tallyVoucherType,
           tallyVoucherNo: form.tallyVoucherNo,
@@ -666,7 +666,7 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
             ) : (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1, ...MONEY_SX }}>
                 {/* The fund's grant agreement comes with it (one per fund) — named here, not picked. */}
-                {form.fundId && !grantQuery.isPending ? `${assignedGrant ? `Grant ${assignedGrant.grantCode}` : 'No grant agreement yet'} · ` : ''}
+                {form.fundId && !grantQuery.isPending ? `${assignedGrant ? 'Grant agreement linked' : 'No grant agreement yet'} · ` : ''}
                 {!grantBalance
                   ? 'Select a fund to see its available balance'
                   : inflowLinesQuery.isLoading

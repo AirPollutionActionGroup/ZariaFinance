@@ -22,9 +22,6 @@ public class FundingListItem {
     private Long profileId;
     private Long grantId;
     private String profileCode;
-    private String grantCode;
-    /** The agreement's number before the GA-{FY}-{nnn} format, if any — so old numbers still search. */
-    private String legacyCode;
     private Long donorId;
     private String donorName;
     /** Agreement name, else the terms' purpose. */

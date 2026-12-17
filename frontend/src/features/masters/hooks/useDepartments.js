@@ -17,6 +17,18 @@ export function useCreateDepartment() {
   });
 }
 
+/** A renamed department also changes the department shown on its designations. */
+export function useUpdateDepartment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...values }) => departmentService.updateDepartment(id, values),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.departments.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.designations.all() });
+    },
+  });
+}
+
 /** activate | deactivate with shared invalidation. */
 export function useDepartmentLifecycle() {
   const queryClient = useQueryClient();

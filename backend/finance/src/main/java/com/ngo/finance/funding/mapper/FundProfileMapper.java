@@ -42,6 +42,9 @@ import org.springframework.stereotype.Component;
 public class FundProfileMapper {
 
     @Autowired
+    private com.ngo.finance.masters.releasecriteriontype.repository.ReleaseCriterionTypeRepository releaseCriterionTypeRepository;
+
+    @Autowired
     private StateRepository stateRepository;
 
     @Autowired
@@ -434,10 +437,16 @@ public class FundProfileMapper {
     }
 
     private FundProfileResponse.ReleaseCriterionItem toReleaseCriterionItem(DonorReleaseCriteria rc) {
+        // Name, form and reminder flag come from the master, so a renamed type shows its new name.
+        com.ngo.finance.masters.releasecriteriontype.entity.ReleaseCriterionType type = rc.getReleaseCriteria() == null
+                ? null
+                : releaseCriterionTypeRepository.findByCode(rc.getReleaseCriteria()).orElse(null);
         return FundProfileResponse.ReleaseCriterionItem.builder()
                 .id(rc.getId())
-                .releaseCriteria(rc.getReleaseCriteria() != null ? rc.getReleaseCriteria().name() : null)
-                .releaseCriteriaLabel(rc.getReleaseCriteria() != null ? rc.getReleaseCriteria().getLabel() : null)
+                .releaseCriteria(rc.getReleaseCriteria())
+                .releaseCriteriaLabel(type != null ? type.getName() : rc.getReleaseCriteria())
+                .releaseCriteriaForm(type != null ? type.getForm().name() : null)
+                .releaseCriteriaNeedsReminder(type != null ? type.getNeedsReminder() : null)
                 .releaseDate(rc.getReleaseDate())
                 .milestoneName(rc.getMilestoneName())
                 .verificationSignOffRoleId(

@@ -12,10 +12,11 @@ export function RhfTextField({ name, control, label, required = false, helperTex
     <Controller
       name={name}
       control={control}
-      render={({ field, fieldState }) => (
+      render={({ field: { ref, ...field }, fieldState }) => (
         <TextField
           {...field}
           {...rest}
+          inputRef={ref}
           value={field.value ?? ''}
           label={label}
           required={required}

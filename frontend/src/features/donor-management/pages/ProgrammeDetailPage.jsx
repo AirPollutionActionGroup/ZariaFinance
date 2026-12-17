@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Box, Button, Card, CardContent, Chip, Link, Stack, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { ACTIONS, PermissionGate } from '../../../core/permissions/index.js';
 import {
@@ -190,6 +191,11 @@ export function ProgrammeDetailPage() {
             <Button color="inherit" startIcon={<ArrowBackIcon />} onClick={() => navigate('/programmes')}>
               All programmes
             </Button>
+            <PermissionGate action={ACTIONS.EDIT} moduleId={MODULE_ID}>
+              <Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/programmes/${programme.id}/edit`)}>
+                Edit {isProject ? 'project' : 'programme'}
+              </Button>
+            </PermissionGate>
             {!isProject ? (
               <PermissionGate action={ACTIONS.EDIT} moduleId={MODULE_ID}>
                 <Button

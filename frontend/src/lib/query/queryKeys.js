@@ -76,6 +76,10 @@ export const queryKeys = {
     all: () => ['donorTypes'],
     list: (search) => ['donorTypes', 'list', { search: search || '' }],
   },
+  releaseCriterionTypes: {
+    all: () => ['releaseCriterionTypes'],
+    list: (search, activeOnly) => ['releaseCriterionTypes', 'list', { search: search || '', activeOnly: Boolean(activeOnly) }],
+  },
   overBudgetReasons: {
     all: () => ['overBudgetReasons'],
     list: (search, activeOnly) => ['overBudgetReasons', 'list', { search: search || '', activeOnly: Boolean(activeOnly) }],

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { emptyCriterion, isHumanActioned } from '../mappers/disbursementMapper.js';
+import { criterionFormOf, emptyCriterion } from '../mappers/disbursementMapper.js';
 import { UTILISATION_RULE_TYPES } from '../constants.js';
 
 /** Rule types that take a single Limit % (requiresLimit in UTILISATION_RULE_TYPES). Budget Line has its own per-year limits. */
@@ -21,6 +21,9 @@ const criterionSchema = z
   .object({
     id: z.union([z.string(), z.number()]).nullish(),
     criterionType: z.string().min(1, 'Criterion type is required'),
+    criterionLabel: z.string().optional(),
+    criterionForm: z.string().optional(),
+    criterionNeedsReminder: z.boolean().optional(),
     releaseDate: z.string().optional(),
     milestoneName: z.string().optional(),
     verificationRoleId: z.union([z.string(), z.number()]).optional(),
@@ -41,13 +44,14 @@ const criterionSchema = z
       .optional(),
   })
   .superRefine((c, ctx) => {
-    switch (c.criterionType) {
-      case 'FIXED_DATE':
+    // The type's form (Masters → Release criteria) decides the extra fields.
+    switch (criterionFormOf(c)) {
+      case 'DATE':
         if (isBlank(c.releaseDate)) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Release date is required', path: ['releaseDate'] });
         }
         break;
-      case 'MILESTONE_BASED':
+      case 'MILESTONE':
         if (isBlank(c.milestoneName)) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Milestone name is required', path: ['milestoneName'] });
         }
@@ -55,7 +59,7 @@ const criterionSchema = z
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Verification role is required', path: ['verificationRoleId'] });
         }
         break;
-      case 'UTILISATION_THRESHOLD':
+      case 'THRESHOLD':
         if (isBlank(c.utilisationPercent)) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Utilisation % is required', path: ['utilisationPercent'] });
         }
@@ -63,7 +67,7 @@ const criterionSchema = z
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Trigger basis is required', path: ['triggerBasis'] });
         }
         break;
-      case 'OTHER':
+      case 'DESCRIPTION':
         if (isBlank(c.description)) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Description is required', path: ['description'] });
         }
@@ -73,7 +77,7 @@ const criterionSchema = z
     }
 
     if (c.hasReminder) {
-      if (!isHumanActioned(c.criterionType)) {
+      if (!c.criterionNeedsReminder) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'A reminder cannot be set on this criterion type',
@@ -160,23 +164,24 @@ export const fundProfileSchema = z
                   }
                 });
               });
-              // One year's limits across all budget lines must not add up to more than 100%.
-              (rule.financialYearIds || []).forEach((fyId) => {
-                const key = `fy${fyId}`;
-                const total = lines.reduce((sum, l) => sum + (Number(l.limits?.[key]) || 0), 0);
-                if (total > 100) {
-                  const shown = Number(total.toFixed(2));
-                  lines.forEach((l, i) => {
+              // Every line in every picked year shares the one commitment: together they
+              // must not add up to more than 100% (a lump sum is not counted once per year).
+              const keys = (rule.financialYearIds || []).map((fyId) => `fy${fyId}`);
+              const total = lines.reduce((sum, l) => sum + keys.reduce((s, k) => s + (Number(l.limits?.[k]) || 0), 0), 0);
+              if (total > 100) {
+                const shown = Number(total.toFixed(2));
+                lines.forEach((l, i) => {
+                  keys.forEach((key) => {
                     if (!isBlank(l.limits?.[key])) {
                       ctx.addIssue({
                         code: z.ZodIssueCode.custom,
-                        message: `Year total ${shown}% — max 100%`,
+                        message: `Total ${shown}% across all years — max 100%`,
                         path: ['budgetLines', i, 'limits', key],
                       });
                     }
                   });
-                }
-              });
+                });
+              }
             }
           }),
       )

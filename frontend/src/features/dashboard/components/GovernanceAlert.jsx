@@ -46,7 +46,7 @@ export function GovernanceAlert({ grants, onOpenGrant, onViewAll }) {
           <ButtonBase
             key={g.id}
             onClick={() => onOpenGrant(g)}
-            title={`Open ${g.grantCode || 'agreement'}`}
+            title={`Open ${g.profileCode || 'agreement'}`}
             sx={{
               borderRadius: 1.5,
               border: '1px solid var(--line)',
@@ -60,7 +60,7 @@ export function GovernanceAlert({ grants, onOpenGrant, onViewAll }) {
             }}
           >
             <Box component="code" sx={{ fontSize: 11.5, fontWeight: 700 }}>
-              {g.grantCode || '—'}
+              {g.profileCode || '—'}
             </Box>
             <Typography variant="caption" color="text.secondary">
               {g.donorName || 'Unknown donor'}

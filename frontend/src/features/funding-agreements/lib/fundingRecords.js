@@ -102,14 +102,12 @@ export function countByStage(records) {
 export function matchesSearch(record, term) {
   const needle = term.trim().toLowerCase();
   if (!needle) return true;
-  return [record.profileCode, record.grantCode, record.legacyCode, record.donorName, record.title, record.programmeName]
+  return [record.profileCode, record.donorName, record.title, record.programmeName]
     .some((value) => value && String(value).toLowerCase().includes(needle));
 }
 
-/** FP-2026-014 / GA-2026-27-007 → sortable number, newest highest (the agreement's FY start year). */
+/** FP-2026-014 → sortable number, newest highest. */
 export function codeSortValue(record) {
   const fp = /^FP-(\d{4})-(\d+)$/.exec(record.profileCode || '');
-  if (fp) return Number(fp[1]) * 1_000_000 + Number(fp[2]);
-  const ga = /^GA-(\d{4})-\d{2}-(\d+)$/.exec(record.grantCode || '');
-  return ga ? Number(ga[1]) * 1_000_000 + Number(ga[2]) : null;
+  return fp ? Number(fp[1]) * 1_000_000 + Number(fp[2]) : null;
 }

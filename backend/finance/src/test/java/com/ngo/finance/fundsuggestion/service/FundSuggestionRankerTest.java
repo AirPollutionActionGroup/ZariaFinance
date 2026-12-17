@@ -17,7 +17,7 @@ class FundSuggestionRankerTest {
 
     private static FundCandidate fund(long id, String available, boolean programmeMatch, LocalDate grantEnd, FundClass fundClass) {
         return new FundCandidate(id, "Donor " + id, id, "Fund " + id, fundClass,
-                grantEnd == null ? null : id, grantEnd == null ? null : "GA-" + id, null, grantEnd,
+                grantEnd == null ? null : id, null, grantEnd,
                 null, false, new BigDecimal(available), BigDecimal.ZERO, 0, programmeMatch);
     }
 
@@ -38,7 +38,7 @@ class FundSuggestionRankerTest {
                 "Covers the full amount (+25)",
                 "Restricted for this programme (+15)",
                 "Grant ends 10 Jun 2026 (+15)",
-                "Backed by grant GA-1 (+5)");
+                "Backed by a grant agreement (+5)");
     }
 
     @Test

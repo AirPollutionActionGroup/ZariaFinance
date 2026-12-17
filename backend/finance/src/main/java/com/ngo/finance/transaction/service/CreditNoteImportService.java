@@ -310,7 +310,7 @@ public class CreditNoteImportService {
                 .donor(donor == null ? null : RefDto.of(String.valueOf(donor.getId()), donor.getDonorName()))
                 .fundProfile(fund == null ? null : RefDto.of(String.valueOf(fund.getId()), fundLabel(fund)))
                 .grant(fund == null ? null : grantRepository.findByFundProfileId(fund.getId()).stream().findFirst()
-                        .map(g -> RefDto.of(String.valueOf(g.getId()), g.getGrantCode())).orElse(null))
+                        .map(g -> RefDto.of(String.valueOf(g.getId()), agreementLabel(g))).orElse(null))
                 .disbursementType(fund == null ? null : tranched ? "Tranches" : "Lump Sum")
                 .tranche(tranched && tranche != null ? RefDto.of(String.valueOf(tranche.getId()), trancheLabel(tranche, fc)) : null)
                 .reference(blank(row.getReference()) ? null : row.getReference().trim())

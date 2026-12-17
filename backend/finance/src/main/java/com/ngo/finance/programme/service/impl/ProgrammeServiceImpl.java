@@ -9,6 +9,7 @@ import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.programme.ProgrammeStatuses;
 import com.ngo.finance.programme.ProgrammeTypes;
 import com.ngo.finance.programme.dto.request.CreateProgrammeRequest;
+import com.ngo.finance.programme.dto.request.UpdateProgrammeRequest;
 import com.ngo.finance.programme.dto.response.ProgrammeListResponse;
 import com.ngo.finance.programme.dto.response.ProgrammeResponse;
 import com.ngo.finance.programme.entity.Programme;
@@ -128,6 +129,32 @@ public class ProgrammeServiceImpl implements ProgrammeService {
                 .status(status)
                 .build();
 
+        return toResponse(programmeRepository.save(programme));
+    }
+
+    @Override
+    @Transactional
+    public ProgrammeResponse updateProgramme(Long id, UpdateProgrammeRequest request) {
+        Programme programme = programmeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Programme", id));
+        String type = normalizeType(programme.getType());
+        if (ProgrammeTypes.PROJECT.equals(type) && id.equals(request.getParentProgrammeId())) {
+            throw new ValidationException("A project can't be its own parent",
+                    Map.of("parentProgrammeId", "Pick another programme"));
+        }
+        RelatedEntities related = resolveAndValidateRelated(
+                type, request.getParentProgrammeId(), request.getStateIds(), request.getCityIds());
+        validateDates(request.getStartDate(), request.getEndDate());
+
+        programme.setProgrammeName(request.getProgrammeName().trim());
+        programme.setDescription(request.getDescription());
+        programme.setParentProgrammeId(related.parent() != null ? related.parent().getId() : null);
+        programme.setStartDate(request.getStartDate());
+        programme.setEndDate(request.getEndDate());
+        programme.getStateIds().clear();
+        related.states().forEach(s -> programme.getStateIds().add(s.getId()));
+        programme.getCityIds().clear();
+        related.cities().forEach(c -> programme.getCityIds().add(c.getId()));
         return toResponse(programmeRepository.save(programme));
     }
 

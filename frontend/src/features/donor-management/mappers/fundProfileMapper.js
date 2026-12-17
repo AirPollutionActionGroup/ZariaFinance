@@ -90,6 +90,9 @@ function toCriterionFormValue(c) {
   return {
     id: c.id ?? null,
     criterionType: c.releaseCriteria || '',
+    criterionLabel: c.releaseCriteriaLabel || '',
+    criterionForm: c.releaseCriteriaForm || '',
+    criterionNeedsReminder: Boolean(c.releaseCriteriaNeedsReminder),
     releaseDate: c.releaseDate || '',
     milestoneName: c.milestoneName || '',
     verificationRoleId: c.verificationSignOffRoleId ?? '',

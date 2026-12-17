@@ -32,6 +32,25 @@ import { FundingSaveRail } from '../components/FundingSaveRail.jsx';
 import SaveIcon from '@mui/icons-material/Save';
 import { agreementFormDefaults, fundingFormDefaults, fundingSchema } from '../validation/fundingSchema.js';
 
+/**
+ * Scroll to the first field showing an error and put the cursor in it. Runs after a
+ * failed save, once the sections holding errors have opened (a section still sliding
+ * open would put the field somewhere else by the time the scroll ends).
+ */
+function focusFirstError(form, tries = 0) {
+  window.setTimeout(() => {
+    const box = form?.querySelector('.MuiInputBase-root.Mui-error, .MuiFormHelperText-root.Mui-error');
+    if (!box) return;
+    if (box.closest('.MuiCollapse-root:not(.MuiCollapse-entered)') && tries < 10) {
+      focusFirstError(form, tries + 1);
+      return;
+    }
+    const field = box.closest('.MuiFormControl-root') || box;
+    field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    field.querySelector('input:not([type=hidden]):not([aria-hidden=true]), textarea, [role=combobox]')?.focus({ preventScroll: true });
+  }, tries ? 100 : 50);
+}
+
 const AGREEMENT_FIELDS = Object.keys(agreementFormDefaults);
 const factLabelSx = {
   fontSize: 11,
@@ -145,22 +164,28 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
     },
   });
 
-  const submit = handleSubmit(
-    async (formValues) => {
-      setServerMessages([]);
-      try {
-        const saved = await save.mutateAsync(formValues);
-        navigate(`/funding/${saved.id}`, { replace: true });
-      } catch (error) {
-        // Server field errors are keyed by request path (terms.…, agreement.…).
-        const { fieldErrors, otherMessages } = toFormErrors(error?.fieldErrors, formValues);
-        for (const [field, message] of Object.entries(fieldErrors)) {
-          setError(field, { type: 'server', message });
+  // The form element comes from the submit event, to scroll to its first error.
+  const submit = (event) => {
+    const form = event.currentTarget;
+    return handleSubmit(
+      async (formValues) => {
+        setServerMessages([]);
+        try {
+          const saved = await save.mutateAsync(formValues);
+          navigate(`/funding/${saved.id}`, { replace: true });
+        } catch (error) {
+          // Server field errors are keyed by request path (terms.…, agreement.…).
+          const { fieldErrors, otherMessages } = toFormErrors(error?.fieldErrors, formValues);
+          for (const [field, message] of Object.entries(fieldErrors)) {
+            setError(field, { type: 'server', message });
+          }
+          setServerMessages(otherMessages);
+          if (Object.keys(fieldErrors).length) focusFirstError(form);
         }
-        setServerMessages(otherMessages);
-      }
-    },
-  );
+      },
+      () => focusFirstError(form),
+    )(event);
+  };
 
   const errorMessages = [
     ...serverMessages,
@@ -215,7 +240,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
     },
     {
       label: 'Agreement',
-      value: withAgreement ? [grant?.grantCode || 'New', period].filter(Boolean).join(' · ') : 'Add later',
+      value: withAgreement ? period || 'New' : 'Add later',
     },
   ];
   const saveLabel = isEdit ? 'Save changes' : withAgreement ? 'Save funding' : 'Save terms';
@@ -480,7 +505,7 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
         <Box sx={{ flex: 1, minWidth: 220, display: { xs: 'none', sm: 'block' } }}>
           <Typography variant="body2" color="text.secondary">
             {profile
-              ? [profile.profileCode, grant?.grantCode].filter(Boolean).join(' · ')
+              ? profile.profileCode
               : 'Codes and the agreement name are assigned automatically on save'}
             {!isEdit && withAgreement ? ' · agreement starts as pending approval' : ''}
           </Typography>
@@ -566,14 +591,14 @@ export function FundingFormPage({ mode }) {
           isEdit
             ? [
                 { label: 'Funding Agreements', onClick: () => navigate('/funding') },
-                { label: grant?.grantCode || profile.profileCode, onClick: () => navigate(`/funding/${id}`) },
+                { label: profile.profileCode, onClick: () => navigate(`/funding/${id}`) },
                 { label: 'Edit' },
               ]
             : [{ label: 'Funding Agreements', onClick: () => navigate('/funding') }, { label: 'New funding' }]
         }
       />
       <PageHeader
-        eyebrow={isEdit ? [profile.profileCode, grant?.grantCode].filter(Boolean).join(' · ') : null}
+        eyebrow={isEdit ? profile.profileCode : null}
         title={isEdit ? 'Edit funding' : 'New funding'}
         subtitle={
           isEdit

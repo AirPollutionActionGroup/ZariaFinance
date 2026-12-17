@@ -23,7 +23,7 @@ import { formatInrExact } from '../../../lib/format/currency.js';
 import { formatDate } from '../../../lib/format/date.js';
 import { CriterionFields } from './CriterionFields.jsx';
 import { CURRENCY_SYMBOL, formatForeign, inrFromForeign } from './ForeignContributionFields.jsx';
-import { criterionTypeLabel, emptyCriterion } from '../mappers/disbursementMapper.js';
+import { emptyCriterion } from '../mappers/disbursementMapper.js';
 
 const SMALL_CAPS = { fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'text.secondary' };
 
@@ -71,7 +71,7 @@ function CriterionChip({ c, verificationRoleOptions, responsibleRoleOptions }) {
       }}
     >
       {c.met ? <CheckRoundedIcon sx={{ fontSize: 14 }} /> : null}
-      {c.criterionType ? criterionTypeLabel(c.criterionType) : 'Condition not set'}
+      {c.criterionType ? c.criterionLabel || c.criterionType : 'Condition not set'}
       {detail ? <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary' }}>· {detail}</Box> : null}
     </Box>
   );

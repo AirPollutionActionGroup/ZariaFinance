@@ -38,7 +38,9 @@ public class ReportsServiceImpl implements ReportsService {
                     .donorName(donor.getDonorName())
                     .foreignFundSourceType(donor.getForeignFundSourceType())
                     .foreignCountryName(donor.getForeignCountryId())
-                    .grantCode(grant.getGrantCode())
+                    .grantId(grant.getId())
+                    .fundingCode(grant.getFundProfile() != null ? grant.getFundProfile().getProfileCode() : null)
+                    .agreementName(grant.getAgreementName())
                     .totalGrantAmount(grant.getTotalGrantAmount())
                     .build());
         }

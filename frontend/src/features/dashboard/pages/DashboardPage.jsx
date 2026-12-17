@@ -40,7 +40,7 @@ const statusColumn = {
 
 /** What the quick-look dialogs share: search, status chips, a committed total, rows that open the agreement. */
 const grantDialogProps = {
-  searchText: (row) => [row.grantCode, row.agreementName, row.donorName].filter(Boolean).join(' '),
+  searchText: (row) => [row.profileCode, row.agreementName, row.donorName].filter(Boolean).join(' '),
   groupOf: statusOf,
   amountOf: (row) => row.totalGrantAmount,
   formatAmount: (v) => `${formatInr(Math.round(v))} committed`,
@@ -64,7 +64,7 @@ const recentColumns = [
         <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 600, maxWidth: 360 }}>
           {row.agreementName || 'Untitled agreement'}
         </Typography>
-        <Typography sx={{ fontSize: 11.5, color: 'text.secondary', fontFamily: 'monospace' }}>{row.grantCode}</Typography>
+        <Typography sx={{ fontSize: 11.5, color: 'text.secondary', fontFamily: 'monospace' }}>{row.profileCode}</Typography>
       </Box>
     ),
   },

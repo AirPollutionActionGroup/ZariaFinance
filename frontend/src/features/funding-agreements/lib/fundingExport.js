@@ -24,8 +24,6 @@ export function fundingCsv(rows) {
   return toCsv(
     [
       { header: 'funding_code', value: (r) => r.profileCode || '' },
-      { header: 'agreement_code', value: (r) => r.grantCode || '' },
-      { header: 'former_agreement_code', value: (r) => r.legacyCode || '' },
       { header: 'agreement', value: (r) => r.title || '' },
       { header: 'donor', value: (r) => r.donorName || '' },
       { header: 'programme', value: (r) => r.programmeName || '' },
@@ -62,13 +60,13 @@ export function fundingWorkbook(rows, { title = 'Funding agreements', asAt = new
     name: 'Agreements',
     tabColor: '23241F',
     freezeRows: head,
-    autoFilter: `A${head}:M${Math.max(last, head)}`,
+    autoFilter: `A${head}:L${Math.max(last, head)}`,
     landscape: true,
     fitToWidth: true,
-    merges: ['A1:M1', 'A2:M2'],
+    merges: ['A1:L1', 'A2:L2'],
     rowHeights: { 1: 26, [head]: 22 },
     columns: [
-      { width: 14 }, { width: 16 }, { width: 40 }, { width: 28 }, { width: 26 }, { width: 22 },
+      { width: 14 }, { width: 40 }, { width: 28 }, { width: 26 }, { width: 22 },
       { width: 12 }, { width: 12 }, { width: 15 }, { width: 15 }, { width: 15 }, { width: 10 }, { width: 17 },
     ],
     rows: [
@@ -76,7 +74,7 @@ export function fundingWorkbook(rows, { title = 'Funding agreements', asAt = new
       [{ v: `${n} funding record${n === 1 ? '' : 's'} · as at ${formatDate(asAt)}${filterNote ? ` · ${filterNote}` : ''}`, style: 'muted' }],
       [],
       [
-        ...['Funding', 'Agreement no.', 'Agreement', 'Donor', 'Programme', 'Class', 'Start', 'End'].map((v) => ({ v, style: 'header' })),
+        ...['Funding', 'Agreement', 'Donor', 'Programme', 'Class', 'Start', 'End'].map((v) => ({ v, style: 'header' })),
         ...['Committed', 'Received', 'Outstanding', 'Collected'].map((v) => ({ v, style: 'headerRight' })),
         { v: 'Stage', style: 'header' },
       ],
@@ -84,7 +82,6 @@ export function fundingWorkbook(rows, { title = 'Funding agreements', asAt = new
         const row = first + i;
         return [
           { v: r.profileCode || '', style: 'bold' },
-          { v: r.grantCode || '—', style: 'text' },
           { v: r.title || 'No purpose recorded', style: 'text' },
           { v: r.donorName || '', style: 'text' },
           { v: r.programmeName || '', style: 'text' },
@@ -93,18 +90,18 @@ export function fundingWorkbook(rows, { title = 'Funding agreements', asAt = new
           { v: r.endDate ? formatDate(r.endDate) : '—', style: 'text' },
           { v: committedOf(r), style: 'inr' },
           { v: num(r.received), style: 'inr' },
-          { f: `MAX(0,I${row}-J${row})`, v: Math.max(0, committedOf(r) - num(r.received)), style: 'boldInr' },
-          { f: `IF(I${row}=0,0,J${row}/I${row})`, v: share(num(r.received), committedOf(r)), style: 'pct' },
+          { f: `MAX(0,H${row}-I${row})`, v: Math.max(0, committedOf(r) - num(r.received)), style: 'boldInr' },
+          { f: `IF(H${row}=0,0,I${row}/H${row})`, v: share(num(r.received), committedOf(r)), style: 'pct' },
           { v: stageLabel(r), style: STAGE_STYLE[r.stage] || 'bold' },
         ];
       }),
       [
         { v: `Total · ${n}`, style: 'totalLabel' },
-        ...Array.from({ length: 7 }, () => ({ v: '', style: 'totalBlank' })),
-        { f: sum('I'), v: committed, style: 'totalInr' },
-        { f: sum('J'), v: received, style: 'totalInr' },
-        { f: sum('K'), v: rows.reduce((s, r) => s + Math.max(0, committedOf(r) - num(r.received)), 0), style: 'totalInr' },
-        { f: `IF(I${totalRow}=0,0,J${totalRow}/I${totalRow})`, v: share(received, committed), style: 'totalPct' },
+        ...Array.from({ length: 6 }, () => ({ v: '', style: 'totalBlank' })),
+        { f: sum('H'), v: committed, style: 'totalInr' },
+        { f: sum('I'), v: received, style: 'totalInr' },
+        { f: sum('J'), v: rows.reduce((s, r) => s + Math.max(0, committedOf(r) - num(r.received)), 0), style: 'totalInr' },
+        { f: `IF(H${totalRow}=0,0,I${totalRow}/H${totalRow})`, v: share(received, committed), style: 'totalPct' },
         { v: '', style: 'totalBlank' },
       ],
     ],
@@ -115,10 +112,10 @@ export function fundingWorkbook(rows, { title = 'Funding agreements', asAt = new
   s.push([{ v: title, style: 'title' }]);
   s.push([{ v: `As at ${formatDate(asAt)}${filterNote ? ` · ${filterNote}` : ''}`, style: 'muted' }]);
   s.push([]);
-  s.push([{ v: 'Committed', style: 'label' }, { f: `Agreements!$I$${totalRow}`, v: committed, style: 'bigInr' }]);
-  s.push([{ v: 'Received', style: 'label' }, { f: `Agreements!$J$${totalRow}`, v: received, style: 'bigInr' }]);
-  s.push([{ v: 'Outstanding', style: 'label' }, { f: `Agreements!$K$${totalRow}`, v: Math.max(0, committed - received), style: 'bigInr' }]);
-  s.push([{ v: 'Collected', style: 'label' }, { f: `Agreements!$L$${totalRow}`, v: share(received, committed), style: 'pct' }]);
+  s.push([{ v: 'Committed', style: 'label' }, { f: `Agreements!$H$${totalRow}`, v: committed, style: 'bigInr' }]);
+  s.push([{ v: 'Received', style: 'label' }, { f: `Agreements!$I$${totalRow}`, v: received, style: 'bigInr' }]);
+  s.push([{ v: 'Outstanding', style: 'label' }, { f: `Agreements!$J$${totalRow}`, v: Math.max(0, committed - received), style: 'bigInr' }]);
+  s.push([{ v: 'Collected', style: 'label' }, { f: `Agreements!$K$${totalRow}`, v: share(received, committed), style: 'pct' }]);
   s.push([{ v: 'Funding records', style: 'label' }, { v: n, style: 'bold' }]);
   const foreign = Object.entries(
     rows.reduce((acc, r) => {

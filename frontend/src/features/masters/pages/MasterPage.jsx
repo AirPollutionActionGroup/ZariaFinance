@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -25,6 +26,7 @@ import VolunteerActivismIcon from '@mui/icons-material/VolunteerActivism';
 import CategoryIcon from '@mui/icons-material/Category';
 import TuneIcon from '@mui/icons-material/Tune';
 import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import ContactPageIcon from '@mui/icons-material/ContactPage';
 import PublicIcon from '@mui/icons-material/Public';
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
@@ -36,6 +38,7 @@ import { GeographyTab } from '../../geography/components/GeographyTab.jsx';
 import { useGeographyMasters } from '../../geography/hooks/useGeographyMasters.js';
 import { DocumentTypeTab } from '../components/DocumentTypeTab.jsx';
 import { OverBudgetReasonTab } from '../components/OverBudgetReasonTab.jsx';
+import { ReleaseCriterionTypeTab } from '../components/ReleaseCriterionTypeTab.jsx';
 import { FundSuggestionWeightsTab } from '../components/FundSuggestionWeightsTab.jsx';
 import {
   MasterToolbar,
@@ -49,10 +52,11 @@ import { ConfirmDialog, DataTable, StatusChip } from '../../../shared/components
 import { MasterHeading, MasterNav } from '../components/MasterNav.jsx';
 import { useDocumentTypes } from '../hooks/useDocumentTypes.js';
 import { useOverBudgetReasons } from '../hooks/useOverBudgetReasons.js';
+import { useReleaseCriterionTypes } from '../hooks/useReleaseCriterionTypes.js';
 import { useBudgetCategories } from '../hooks/useBudgetCategories.js';
-import { useCreateDepartment, useDepartmentLifecycle, useDepartments } from '../hooks/useDepartments.js';
-import { useCreateDesignation, useDesignationLifecycle, useDesignations } from '../hooks/useDesignations.js';
-import { useCreateDonorType, useDonorTypeLifecycle, useDonorTypes } from '../hooks/useDonorTypes.js';
+import { useCreateDepartment, useDepartmentLifecycle, useDepartments, useUpdateDepartment } from '../hooks/useDepartments.js';
+import { useCreateDesignation, useDesignationLifecycle, useDesignations, useUpdateDesignation } from '../hooks/useDesignations.js';
+import { useCreateDonorType, useDonorTypeLifecycle, useDonorTypes, useUpdateDonorType } from '../hooks/useDonorTypes.js';
 
 /**
  * The masters, in tab order. `id` is also the ?tab= value, so links such as
@@ -95,6 +99,15 @@ const MASTERS = [
     addLabel: 'New document type',
     hint: 'Donor ID and tax papers',
     description: 'ID and tax documents collected from donors.',
+  },
+  {
+    id: 'release-criterion',
+    group: 'Donors',
+    label: 'Release criteria',
+    icon: FactCheckOutlinedIcon,
+    addLabel: 'New criterion',
+    hint: 'When a tranche is released',
+    description: 'What must happen before a tranche is released — offered on the funding form, in this order.',
   },
   {
     id: 'budget-category',
@@ -175,6 +188,7 @@ export function MasterPage() {
   const [newDeptOpen, setNewDeptOpen] = useState(false);
   const [newDeptName, setNewDeptName] = useState('');
   const [newDeptStatus, setNewDeptStatus] = useState('Active');
+  const [editingDept, setEditingDept] = useState(null); // the row being edited; null when adding
 
   // Designations State
   const [desigSearch, setDesigSearch] = useState('');
@@ -184,6 +198,7 @@ export function MasterPage() {
   const [newDesigName, setNewDesigName] = useState('');
   const [newDesigDepartmentId, setNewDesigDepartmentId] = useState('');
   const [newDesigStatus, setNewDesigStatus] = useState('Active');
+  const [editingDesig, setEditingDesig] = useState(null);
 
   // Donor Types State
   const [donorTypeSearch, setDonorTypeSearch] = useState('');
@@ -194,24 +209,29 @@ export function MasterPage() {
   const [newDonorTypeStatus, setNewDonorTypeStatus] = useState('Active');
   const [newDonorTypeFundSourceDomiciles, setNewDonorTypeFundSourceDomiciles] = useState([]);
   const [newDonorTypeContributionTypes, setNewDonorTypeContributionTypes] = useState([]);
+  const [editingDonorType, setEditingDonorType] = useState(null);
 
   // Budget Category / Document Type — the tab components own their lists; this page only opens their Add dialogs.
   const [newBudgetCategoryOpen, setNewBudgetCategoryOpen] = useState(false);
   const [newDocumentTypeOpen, setNewDocumentTypeOpen] = useState(false);
   const [newReasonOpen, setNewReasonOpen] = useState(false);
+  const [newCriterionTypeOpen, setNewCriterionTypeOpen] = useState(false);
   const [newGeographyOpen, setNewGeographyOpen] = useState(false);
 
   const departmentsQuery = useDepartments(deptSearch);
   const createDepartment = useCreateDepartment();
   const departmentLifecycle = useDepartmentLifecycle();
+  const updateDepartment = useUpdateDepartment();
 
   const designationsQuery = useDesignations(desigSearch);
   const createDesignation = useCreateDesignation();
   const designationLifecycle = useDesignationLifecycle();
+  const updateDesignation = useUpdateDesignation();
 
   const donorTypesQuery = useDonorTypes(donorTypeSearch);
   const createDonorType = useCreateDonorType();
   const donorTypeLifecycle = useDonorTypeLifecycle();
+  const updateDonorType = useUpdateDonorType();
 
   // Full, unsearched lists: the department dropdown on the Add Designation
   // dialog and the designation count per department. An empty search shares
@@ -223,6 +243,7 @@ export function MasterPage() {
   const allDocumentTypesQuery = useDocumentTypes('');
   const allBudgetCategoriesQuery = useBudgetCategories('');
   const allReasonsQuery = useOverBudgetReasons('');
+  const allCriterionTypesQuery = useReleaseCriterionTypes('');
   const allCountriesQuery = useGeographyMasters('countries');
   const allStatesQuery = useGeographyMasters('states');
   const allDistrictsQuery = useGeographyMasters('districts');
@@ -234,6 +255,7 @@ export function MasterPage() {
     'document-type': countOf(allDocumentTypesQuery.data),
     'budget-category': countOf(allBudgetCategoriesQuery.data),
     'over-budget-reason': countOf(allReasonsQuery.data),
+    'release-criterion': countOf(allCriterionTypesQuery.data),
     countries: countOf(allCountriesQuery.data),
     states: countOf(allStatesQuery.data),
     districts: countOf(allDistrictsQuery.data),
@@ -276,43 +298,100 @@ export function MasterPage() {
     clear(null);
   };
 
+  // One dialog each for adding and editing: editingX is the row being edited, null when adding.
+  const closeDeptDialog = () => {
+    setNewDeptOpen(false);
+    setEditingDept(null);
+    setNewDeptName('');
+    setNewDeptStatus('Active');
+    createDepartment.reset();
+    updateDepartment.reset();
+  };
+  const openEditDept = (row) => {
+    setEditingDept(row);
+    setNewDeptName(row.name);
+    setNewDeptOpen(true);
+  };
+  const deptMutation = editingDept ? updateDepartment : createDepartment;
+
   const handleAddDepartment = async (e) => {
     e.preventDefault();
     if (!newDeptName.trim()) return;
-    await createDepartment.mutateAsync({ name: newDeptName, status: newDeptStatus });
-    setNewDeptName('');
-    setNewDeptStatus('Active');
-    setNewDeptOpen(false);
+    try {
+      if (editingDept) await updateDepartment.mutateAsync({ id: editingDept.id, name: newDeptName });
+      else await createDepartment.mutateAsync({ name: newDeptName, status: newDeptStatus });
+      closeDeptDialog();
+    } catch {
+      // Shown in the dialog.
+    }
   };
+
+  const closeDesigDialog = () => {
+    setNewDesigOpen(false);
+    setEditingDesig(null);
+    setNewDesigName('');
+    setNewDesigDepartmentId('');
+    setNewDesigStatus('Active');
+    createDesignation.reset();
+    updateDesignation.reset();
+  };
+  const openEditDesig = (row) => {
+    setEditingDesig(row);
+    setNewDesigName(row.name);
+    setNewDesigDepartmentId(row.departmentId ?? '');
+    setNewDesigOpen(true);
+  };
+  const desigMutation = editingDesig ? updateDesignation : createDesignation;
 
   const handleAddDesignation = async (e) => {
     e.preventDefault();
     if (!newDesigName.trim() || !selectedDesigDepartmentId) return;
-    await createDesignation.mutateAsync({
-      name: newDesigName,
-      departmentId: selectedDesigDepartmentId,
-      status: newDesigStatus,
-    });
-    setNewDesigName('');
-    setNewDesigDepartmentId('');
-    setNewDesigStatus('Active');
-    setNewDesigOpen(false);
+    try {
+      if (editingDesig) {
+        await updateDesignation.mutateAsync({ id: editingDesig.id, name: newDesigName, departmentId: selectedDesigDepartmentId });
+      } else {
+        await createDesignation.mutateAsync({ name: newDesigName, departmentId: selectedDesigDepartmentId, status: newDesigStatus });
+      }
+      closeDesigDialog();
+    } catch {
+      // Shown in the dialog.
+    }
   };
 
-  const handleAddDonorType = async (e) => {
-    e.preventDefault();
-    if (!newDonorTypeName.trim()) return;
-    await createDonorType.mutateAsync({
-      name: newDonorTypeName,
-      status: newDonorTypeStatus,
-      allowedFundSourceDomiciles: newDonorTypeFundSourceDomiciles,
-      allowedContributionTypes: newDonorTypeContributionTypes,
-    });
+  const closeDonorTypeDialog = () => {
+    setNewDonorTypeOpen(false);
+    setEditingDonorType(null);
     setNewDonorTypeName('');
     setNewDonorTypeStatus('Active');
     setNewDonorTypeFundSourceDomiciles([]);
     setNewDonorTypeContributionTypes([]);
-    setNewDonorTypeOpen(false);
+    createDonorType.reset();
+    updateDonorType.reset();
+  };
+  const openEditDonorType = (row) => {
+    setEditingDonorType(row);
+    setNewDonorTypeName(row.name);
+    setNewDonorTypeFundSourceDomiciles(row.allowedFundSourceDomiciles || []);
+    setNewDonorTypeContributionTypes(row.allowedContributionTypes || []);
+    setNewDonorTypeOpen(true);
+  };
+  const donorTypeMutation = editingDonorType ? updateDonorType : createDonorType;
+
+  const handleAddDonorType = async (e) => {
+    e.preventDefault();
+    if (!newDonorTypeName.trim()) return;
+    const values = {
+      name: newDonorTypeName,
+      allowedFundSourceDomiciles: newDonorTypeFundSourceDomiciles,
+      allowedContributionTypes: newDonorTypeContributionTypes,
+    };
+    try {
+      if (editingDonorType) await updateDonorType.mutateAsync({ id: editingDonorType.id, ...values });
+      else await createDonorType.mutateAsync({ ...values, status: newDonorTypeStatus });
+      closeDonorTypeDialog();
+    } catch {
+      // Shown in the dialog.
+    }
   };
 
   const departmentColumns = [
@@ -336,7 +415,7 @@ export function MasterPage() {
       },
     },
     statusColumn,
-    actionsColumn({ onToggle: setDeptToToggle }),
+    actionsColumn({ onEdit: openEditDept, onToggle: setDeptToToggle }),
   ];
 
   const designationColumns = [
@@ -357,7 +436,7 @@ export function MasterPage() {
       ),
     },
     statusColumn,
-    actionsColumn({ onToggle: setDesigToToggle }),
+    actionsColumn({ onEdit: openEditDesig, onToggle: setDesigToToggle }),
   ];
 
   const anyChip = (
@@ -401,7 +480,7 @@ export function MasterPage() {
         ),
     },
     statusColumn,
-    actionsColumn({ onToggle: setDonorTypeToToggle }),
+    actionsColumn({ onEdit: openEditDonorType, onToggle: setDonorTypeToToggle }),
   ];
 
   const addAction = {
@@ -553,6 +632,14 @@ export function MasterPage() {
         />
       )}
 
+      {activeTab === 'release-criterion' && (
+        <ReleaseCriterionTypeTab
+          createOpen={newCriterionTypeOpen}
+          onCreate={() => setNewCriterionTypeOpen(true)}
+          onCreateClose={() => setNewCriterionTypeOpen(false)}
+        />
+      )}
+
       {activeTab === 'fund-suggestion' && <FundSuggestionWeightsTab />}
 
       {['countries', 'states', 'districts', 'cities'].includes(activeTab) && (
@@ -568,11 +655,12 @@ export function MasterPage() {
       </Card>
 
       {/* DIALOG: ADD DEPARTMENT */}
-      <Dialog open={newDeptOpen} onClose={() => setNewDeptOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog open={newDeptOpen} onClose={closeDeptDialog} maxWidth="xs" fullWidth>
         <form onSubmit={handleAddDepartment}>
-          <DialogTitle sx={{ fontWeight: 700 }}>New department</DialogTitle>
+          <DialogTitle sx={{ fontWeight: 700 }}>{editingDept ? 'Edit department' : 'New department'}</DialogTitle>
           <DialogContent>
             <Stack spacing={2.5} sx={{ pt: 1 }}>
+              {deptMutation.error ? <Alert severity="error">{deptMutation.error.message}</Alert> : null}
               <TextField
                 label="Department name"
                 placeholder="e.g. DEPT-FINANCE"
@@ -583,35 +671,38 @@ export function MasterPage() {
                 size="small"
                 autoFocus
               />
-              <TextField
-                select
-                label="Status"
-                value={newDeptStatus}
-                onChange={(e) => setNewDeptStatus(e.target.value)}
-                required
-                fullWidth
-                size="small"
-              >
-                <MenuItem value="Active">Active</MenuItem>
-                <MenuItem value="Inactive">Inactive</MenuItem>
-              </TextField>
+              {editingDept ? null : (
+                <TextField
+                  select
+                  label="Status"
+                  value={newDeptStatus}
+                  onChange={(e) => setNewDeptStatus(e.target.value)}
+                  required
+                  fullWidth
+                  size="small"
+                >
+                  <MenuItem value="Active">Active</MenuItem>
+                  <MenuItem value="Inactive">Inactive</MenuItem>
+                </TextField>
+              )}
             </Stack>
           </DialogContent>
           <DialogActions sx={{ p: 2.5, pt: 1 }}>
-            <Button onClick={() => setNewDeptOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={!newDeptName.trim() || createDepartment.isPending}>
-              Save department
+            <Button onClick={closeDeptDialog}>Cancel</Button>
+            <Button type="submit" variant="contained" disabled={!newDeptName.trim() || deptMutation.isPending}>
+              {editingDept ? 'Save changes' : 'Save department'}
             </Button>
           </DialogActions>
         </form>
       </Dialog>
 
       {/* DIALOG: ADD DESIGNATION */}
-      <Dialog open={newDesigOpen} onClose={() => setNewDesigOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog open={newDesigOpen} onClose={closeDesigDialog} maxWidth="xs" fullWidth>
         <form onSubmit={handleAddDesignation}>
-          <DialogTitle sx={{ fontWeight: 700 }}>New designation</DialogTitle>
+          <DialogTitle sx={{ fontWeight: 700 }}>{editingDesig ? 'Edit designation' : 'New designation'}</DialogTitle>
           <DialogContent>
             <Stack spacing={2.5} sx={{ pt: 1 }}>
+              {desigMutation.error ? <Alert severity="error">{desigMutation.error.message}</Alert> : null}
               <TextField
                 label="Designation name"
                 placeholder="e.g. Senior Financial Analyst"
@@ -637,39 +728,47 @@ export function MasterPage() {
                   </MenuItem>
                 ))}
               </TextField>
-              <TextField
-                select
-                label="Status"
-                value={newDesigStatus}
-                onChange={(e) => setNewDesigStatus(e.target.value)}
-                required
-                fullWidth
-                size="small"
-              >
-                <MenuItem value="Active">Active</MenuItem>
-                <MenuItem value="Inactive">Inactive</MenuItem>
-              </TextField>
+              {editingDesig ? null : (
+                <TextField
+                  select
+                  label="Status"
+                  value={newDesigStatus}
+                  onChange={(e) => setNewDesigStatus(e.target.value)}
+                  required
+                  fullWidth
+                  size="small"
+                >
+                  <MenuItem value="Active">Active</MenuItem>
+                  <MenuItem value="Inactive">Inactive</MenuItem>
+                </TextField>
+              )}
             </Stack>
           </DialogContent>
           <DialogActions sx={{ p: 2.5, pt: 1 }}>
-            <Button onClick={() => setNewDesigOpen(false)}>Cancel</Button>
+            <Button onClick={closeDesigDialog}>Cancel</Button>
             <Button
               type="submit"
               variant="contained"
-              disabled={!newDesigName.trim() || !selectedDesigDepartmentId || createDesignation.isPending}
+              disabled={!newDesigName.trim() || !selectedDesigDepartmentId || desigMutation.isPending}
             >
-              Save designation
+              {editingDesig ? 'Save changes' : 'Save designation'}
             </Button>
           </DialogActions>
         </form>
       </Dialog>
 
       {/* DIALOG: ADD DONOR TYPE */}
-      <Dialog open={newDonorTypeOpen} onClose={() => setNewDonorTypeOpen(false)} maxWidth="xs" fullWidth>
+      <Dialog open={newDonorTypeOpen} onClose={closeDonorTypeDialog} maxWidth="xs" fullWidth>
         <form onSubmit={handleAddDonorType}>
-          <DialogTitle sx={{ fontWeight: 700 }}>New donor type</DialogTitle>
+          <DialogTitle sx={{ fontWeight: 700 }}>{editingDonorType ? 'Edit donor type' : 'New donor type'}</DialogTitle>
           <DialogContent>
             <Stack spacing={2.5} sx={{ pt: 1 }}>
+              {donorTypeMutation.error ? <Alert severity="error">{donorTypeMutation.error.message}</Alert> : null}
+              {editingDonorType ? (
+                <Alert severity="info" variant="outlined">
+                  Donors already saved with this type are not changed.
+                </Alert>
+              ) : null}
               <TextField
                 label="Donor type name"
                 placeholder="e.g. Trust"
@@ -721,24 +820,26 @@ export function MasterPage() {
                   ))}
                 </Select>
               </FormControl>
-              <TextField
-                select
-                label="Status"
-                value={newDonorTypeStatus}
-                onChange={(e) => setNewDonorTypeStatus(e.target.value)}
-                required
-                fullWidth
-                size="small"
-              >
-                <MenuItem value="Active">Active</MenuItem>
-                <MenuItem value="Inactive">Inactive</MenuItem>
-              </TextField>
+              {editingDonorType ? null : (
+                <TextField
+                  select
+                  label="Status"
+                  value={newDonorTypeStatus}
+                  onChange={(e) => setNewDonorTypeStatus(e.target.value)}
+                  required
+                  fullWidth
+                  size="small"
+                >
+                  <MenuItem value="Active">Active</MenuItem>
+                  <MenuItem value="Inactive">Inactive</MenuItem>
+                </TextField>
+              )}
             </Stack>
           </DialogContent>
           <DialogActions sx={{ p: 2.5, pt: 1 }}>
-            <Button onClick={() => setNewDonorTypeOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={!newDonorTypeName.trim() || createDonorType.isPending}>
-              Save donor type
+            <Button onClick={closeDonorTypeDialog}>Cancel</Button>
+            <Button type="submit" variant="contained" disabled={!newDonorTypeName.trim() || donorTypeMutation.isPending}>
+              {editingDonorType ? 'Save changes' : 'Save donor type'}
             </Button>
           </DialogActions>
         </form>

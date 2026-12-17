@@ -10,10 +10,11 @@ export function RhfSelect({ name, control, label, options, required = false, hel
     <Controller
       name={name}
       control={control}
-      render={({ field, fieldState }) => (
+      render={({ field: { ref, ...field }, fieldState }) => (
         <TextField
           {...field}
           {...rest}
+          inputRef={ref}
           value={field.value ?? ''}
           select
           label={label}

@@ -16,7 +16,6 @@ import {
   Typography,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import LinkIcon from '@mui/icons-material/Link';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import GridOnOutlinedIcon from '@mui/icons-material/GridOnOutlined';
@@ -146,14 +145,9 @@ export function FundingListPage() {
       render: (row) => (
         <Box sx={{ whiteSpace: 'nowrap' }}>
           <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 700 }}>
-            {row.profileCode || row.grantCode}
+            {row.profileCode || '—'}
           </Typography>
-          {row.profileCode && row.grantCode ? (
-            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary' }}>
-              <LinkIcon sx={{ fontSize: 14 }} />
-              <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>{row.grantCode}</Typography>
-            </Stack>
-          ) : row.profileCode ? (
+          {row.profileCode && row.grantId ? null : row.profileCode ? (
             <Typography variant="caption" sx={{ color: 'var(--warn)' }}>No agreement yet</Typography>
           ) : (
             <Typography variant="caption" color="text.disabled">No fund profile linked</Typography>

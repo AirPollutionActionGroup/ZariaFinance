@@ -98,8 +98,6 @@ public class FundingQuery {
                 .profileId(profile != null ? profile.getId() : null)
                 .grantId(grant != null ? grant.getId() : null)
                 .profileCode(profile != null ? profile.getProfileCode() : null)
-                .grantCode(grant != null ? grant.getGrantCode() : null)
-                .legacyCode(grant != null ? grant.getLegacyCode() : null)
                 .donorId(profile != null ? profile.getDonorId() : null)
                 .donorName(profile != null ? profile.getDonorName() : grant.getDonorName())
                 .title(grant != null && grant.getAgreementName() != null

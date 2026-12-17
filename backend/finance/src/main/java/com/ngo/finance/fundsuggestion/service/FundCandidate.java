@@ -15,7 +15,6 @@ record FundCandidate(
         String fundProfileName,
         FundClass fundClass,
         Long grantId,
-        String grantCode,
         String grantName,
         LocalDate grantEndDate,
         BigDecimal grantTotal,

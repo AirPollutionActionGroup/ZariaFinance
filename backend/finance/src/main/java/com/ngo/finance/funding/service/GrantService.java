@@ -18,8 +18,6 @@ public interface GrantService {
 
     GrantDetailsResponse getGrantById(Long id);
 
-    GrantDetailsResponse getGrantByCode(String grantCode);
-
     /** The single grant agreement backed by this fund profile, if any (a profile backs at most one). */
     GrantDetailsResponse getGrantByFundProfileId(Long fundProfileId);
 

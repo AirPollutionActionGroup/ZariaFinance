@@ -15,6 +15,11 @@ export const departmentService = {
     return fromDepartmentResponse(await departmentApi.create(toCreateDepartmentRequest(formValues)));
   },
 
+  /** Renames a department (status has its own activate / deactivate). */
+  async updateDepartment(id, { name }) {
+    return fromDepartmentResponse(await departmentApi.update(id, { name: name.trim() }));
+  },
+
   async activateDepartment(id) {
     await departmentApi.activate(id);
   },

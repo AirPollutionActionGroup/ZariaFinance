@@ -15,6 +15,11 @@ export const designationService = {
     return fromDesignationResponse(await designationApi.create(toCreateDesignationRequest(formValues)));
   },
 
+  /** Renames a designation or moves it to another department (status has its own activate / deactivate). */
+  async updateDesignation(id, { name, departmentId }) {
+    return fromDesignationResponse(await designationApi.update(id, { name: name.trim(), departmentId }));
+  },
+
   async activateDesignation(id) {
     await designationApi.activate(id);
   },

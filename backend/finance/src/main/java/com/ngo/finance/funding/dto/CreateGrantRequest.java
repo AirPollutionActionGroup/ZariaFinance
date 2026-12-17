@@ -27,10 +27,6 @@ import lombok.NoArgsConstructor;
 @ValidGrantDates
 public class CreateGrantRequest {
 
-    // Optional on create: auto-generated server-side (GA-{FY}-NNN, e.g. GA-2026-27-021) when blank.
-    // Immutable thereafter — ignored on update.
-    private String grantCode;
-
     @NotNull(message = "Fund profile is required")
     private Long fundProfileId;
 

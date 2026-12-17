@@ -4,7 +4,7 @@ import { fromGrantDetailsResponse, toGrantFormValues } from './grantMapper.js';
 /** The agreement inside a funding record (FundingResponse.agreement) → view model / edit-form values. */
 describe('grantMapper', () => {
   it('adds the status, approval and class labels', () => {
-    const grant = fromGrantDetailsResponse({ id: 7, grantCode: 'GR-7', fundClassCode: 'A', status: 'ACTIVE', isActive: true, isApproved: 2 });
+    const grant = fromGrantDetailsResponse({ id: 7, fundClassCode: 'A', status: 'ACTIVE', isActive: true, isApproved: 2 });
     expect(grant.statusLabel).toBe('Active');
     expect(grant.approvalStatusLabel).toBe('Pending');
     expect(grant.fundClassLabel).toBe('Class A');

@@ -13,20 +13,23 @@ export const SCHEDULE_TYPES = [
   { value: 'DATED', label: 'Dated' },
 ];
 
-/** Criterion types, in the order the spec lists them. */
-export const CRITERION_TYPES = [
-  { value: 'ON_SIGNING', label: 'On Signing', humanActioned: false },
-  { value: 'FIXED_DATE', label: 'Fixed Date', humanActioned: false },
-  { value: 'MILESTONE_BASED', label: 'Milestone Based', humanActioned: true },
-  { value: 'UTILISATION_THRESHOLD', label: 'Utilisation Threshold', humanActioned: false },
-  { value: 'UTILISATION_CERTIFICATE', label: 'Management Utilisation Certificate (UC)', humanActioned: true },
-  { value: 'AUDITOR_UTILISATION_CERTIFICATE', label: 'Auditor Utilisation Certificate (UC)', humanActioned: true },
-  { value: 'FINANCIAL_REPORT', label: 'Financial Report', humanActioned: true },
-  { value: 'NARRATIVE_REPORT', label: 'Narrative Report', humanActioned: true },
-  { value: 'AUDIT_REPORT', label: 'Audit Report', humanActioned: true },
-  { value: 'DONOR_APPROVAL', label: 'Donor Approval', humanActioned: true },
-  { value: 'OTHER', label: 'Other', humanActioned: false },
-];
+/**
+ * Release criterion types are a master (Masters → Release criteria). A type's
+ * "form" decides which extra fields a criterion asks for. The built-in types
+ * keep their form, so a row loaded without one still checks the right fields.
+ */
+const BUILT_IN_FORMS = Object.freeze({
+  ON_SIGNING: 'NONE',
+  FIXED_DATE: 'DATE',
+  MILESTONE_BASED: 'MILESTONE',
+  UTILISATION_THRESHOLD: 'THRESHOLD',
+  OTHER: 'DESCRIPTION',
+});
+
+/** The form of a criterion row: its own (set from the master), else a built-in type's. */
+export function criterionFormOf(c) {
+  return c?.criterionForm || BUILT_IN_FORMS[c?.criterionType] || 'NONE';
+}
 
 export const TRIGGER_BASES = [
   { value: 'PREVIOUS_TRANCHE', label: 'Previous Tranche' },
@@ -39,20 +42,15 @@ export const REPEAT_REMINDERS = [
   { value: 'WEEKLY', label: 'Weekly until actioned' },
 ];
 
-/** Whether a reminder block may be shown for a criterion type. */
-export function isHumanActioned(criterionType) {
-  return CRITERION_TYPES.find((t) => t.value === criterionType)?.humanActioned ?? false;
-}
-
-export function criterionTypeLabel(criterionType) {
-  return CRITERION_TYPES.find((t) => t.value === criterionType)?.label || criterionType || '—';
-}
-
 /** A blank criterion row for the + Add Criteria action. */
 export function emptyCriterion() {
   return {
     id: null,
     criterionType: '',
+    // From the type's master row, set when a type is picked or a saved one is loaded.
+    criterionLabel: '',
+    criterionForm: '',
+    criterionNeedsReminder: false,
     releaseDate: '',
     milestoneName: '',
     verificationRoleId: '',

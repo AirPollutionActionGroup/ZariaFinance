@@ -155,7 +155,7 @@ function Tags({ s, limit }) {
 }
 
 const fundLine = (s) =>
-  [s.fundProfileName, s.grantCode ? `${s.grantCode}${s.grantEndDate ? ` · ends ${formatDate(s.grantEndDate)}` : ''}` : null, s.fundClass ? (FUND_CLASS_LABEL[s.fundClass] || s.fundClass).split(' · ')[0] : null]
+  [s.fundProfileName, s.grantEndDate ? `ends ${formatDate(s.grantEndDate)}` : null, s.fundClass ? (FUND_CLASS_LABEL[s.fundClass] || s.fundClass).split(' · ')[0] : null]
     .filter(Boolean)
     .join(' · ');
 
