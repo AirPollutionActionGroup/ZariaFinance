@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../../lib/query/queryKeys.js';
 import { debitNoteApi } from '../api/debitNoteApi.js';
 import { fromNoteResponse, toCreateNoteRequest } from '../mappers/noteMapper.js';
+import { paymentModeService } from '../../payment-mode/services/paymentModeService.js';
+import { explainMissingPaidVia, fillBlankPaidVia, hasBlankPaidVia, notSpecifiedMode } from '../lib/paymentModeFallback.js';
 
 export function useDebitNotes() {
   return useQuery({
@@ -38,11 +40,34 @@ export function useCreateDebitNote() {
 }
 
 /** Check (dryRun) or import CSV rows. Caches are refreshed only after a real import. */
-export function useImportDebitNotes() {
+/**
+ * Sends import rows to the server. paid_via is optional: blank rows are sent with the "Not specified"
+ * payment mode when Masters has one active; otherwise the server's "paid_via is required" error says how to add it.
+ */
+export async function sendDebitNoteImport(queryClient, payload) {
+  if (!hasBlankPaidVia(payload.rows)) return debitNoteApi.importRows(payload);
+  const modes = await queryClient.fetchQuery({ queryKey: queryKeys.paymentModes.list(undefined), queryFn: () => paymentModeService.listPaymentModes() });
+  const fallback = notSpecifiedMode(modes);
+  if (fallback) return debitNoteApi.importRows({ ...payload, rows: fillBlankPaidVia(payload.rows, fallback.name) });
+  return explainMissingPaidVia(await debitNoteApi.importRows(payload));
+}
+
+/**
+ * The import for CsvImportPage. `prepare(payload)` (optional, async) → { payload, finish(response) }: changes
+ * the rows before they are sent and the response after (used to connect rows to journal entries).
+ */
+export function useImportDebitNotes(prepare = null) {
   const queryClient = useQueryClient();
   const invalidate = useInvalidateNotesAndOutflow();
   return useMutation({
-    mutationFn: (payload) => debitNoteApi.importRows(payload),
+    mutationFn: async (payload) => {
+      if (!prepare) return sendDebitNoteImport(queryClient, payload);
+      const step = await prepare(payload);
+      const response = step.payload.rows.length
+        ? await sendDebitNoteImport(queryClient, step.payload)
+        : { dryRun: payload.dryRun, createdCount: 0, rows: [] };
+      return step.finish(response);
+    },
     onSuccess: (data) => {
       if (data?.dryRun) return;
       invalidate();

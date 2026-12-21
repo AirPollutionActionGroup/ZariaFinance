@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Box, Button, Card, GlobalStyles, Grid, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, GlobalStyles, Grid, Link, Stack, Typography } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
@@ -8,7 +8,7 @@ import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import VolunteerActivismOutlinedIcon from '@mui/icons-material/VolunteerActivismOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../../core/auth/index.js';
 import { ErrorState, LoadingState, PageHeader, StatusChip } from '../../../shared/components/index.js';
 import { formatInrExact } from '../../../lib/format/currency.js';
@@ -25,6 +25,7 @@ import { useDebitNote, useDebitNotes } from '../hooks/useDebitNotes.js';
 import { debitTotalsByLine } from '../lib/debitTotals.js';
 import { computeGrantBalance } from '../lib/grantBalance.js';
 import { PAYEE_CATEGORIES } from '../constants.js';
+import { journalCodesOf } from '../lib/journalMapping.js';
 
 const payeeCategoryLabel = (code) => PAYEE_CATEGORIES.find((c) => c.value === code)?.label || '';
 const signedInr = (v) => (v < 0 ? `−${formatInrExact(-v)}` : formatInrExact(v));
@@ -244,7 +245,7 @@ function PrintableNote({ note, line, organisation }) {
           {row('Payee', note.payee ? `${note.payee.name}${note.payeeCategory ? ` (${payeeCategoryLabel(note.payeeCategory)})` : ''}` : '')}
           {row('Payment mode', note.paymentMode?.name)}
           {row('Bank account', note.bankAccount?.name)}
-          {row('Reference no.', note.reference)}
+          {row(journalCodesOf(note.reference).length ? 'Journal entries' : 'Reference no.', note.reference)}
           {note.tallyVoucherNo ? row('Tally voucher', [note.tallyVoucherType, note.tallyVoucherNo].filter(Boolean).join(' ')) : null}
           {row('Group / Ledger', [note.group?.name, note.ledger?.name].filter(Boolean).join(' ▸ '))}
           {row('Donor', note.donor?.name)}
@@ -309,6 +310,7 @@ export function DebitNoteDetailPage() {
   }
 
   const line = lineQuery.data || null;
+  const journalCodes = journalCodesOf(note?.reference);
   const allDebits = debitNotesQuery.data || [];
   const allCredits = creditNotesQuery.data || [];
   const debitTotals = debitTotalsByLine(allDebits);
@@ -406,7 +408,20 @@ export function DebitNoteDetailPage() {
             </TermRow>
             <TermRow label="Payment mode">{note.paymentMode?.name || '—'}</TermRow>
             <TermRow label="Bank account">{note.bankAccount?.name || '—'}</TermRow>
-            <TermRow label="Reference no.">{note.reference || '—'}</TermRow>
+            {journalCodes.length ? (
+              // A note mapped to journal entries carries their codes as its reference.
+              <TermRow label={journalCodes.length === 1 ? 'Journal entry' : 'Journal entries'}>
+                <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                  {journalCodes.map((code) => (
+                    <Link key={code} component={RouterLink} to={`/journal-entries/${code}`} sx={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                      {code}
+                    </Link>
+                  ))}
+                </Stack>
+              </TermRow>
+            ) : (
+              <TermRow label="Reference no.">{note.reference || '—'}</TermRow>
+            )}
             {note.tallyVoucherNo ? (
               <TermRow label="Tally voucher">{[note.tallyVoucherType, note.tallyVoucherNo].filter(Boolean).join(' ')}</TermRow>
             ) : null}
