@@ -260,17 +260,17 @@ export function FundingTransactions({ transactions, isLoading, error, onRetry, n
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
-        <MenuItem onClick={() => navigate('/credit-notes/new')}>
+        <MenuItem onClick={() => navigate('/receipt-vouchers/new')}>
           <ListItemIcon sx={{ color: 'var(--ok)' }}>
             <SouthWestRoundedIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText primary="Credit note" secondary="Money received" />
+          <ListItemText primary="Receipt voucher" secondary="Money received" />
         </MenuItem>
-        <MenuItem onClick={() => navigate('/debit-notes/new')}>
+        <MenuItem onClick={() => navigate('/payment-vouchers/new')}>
           <ListItemIcon sx={{ color: 'var(--err)' }}>
             <NorthEastRoundedIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText primary="Debit note" secondary="Money paid out" />
+          <ListItemText primary="Payment voucher" secondary="Money paid out" />
         </MenuItem>
       </Menu>
     </Stack>

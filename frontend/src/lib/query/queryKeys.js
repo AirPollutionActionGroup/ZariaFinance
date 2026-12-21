@@ -42,9 +42,6 @@ export const queryKeys = {
     all: () => ['userRequests'],
     detail: (id) => ['userRequests', 'detail', String(id)],
   },
-  tallyMappings: {
-    all: () => ['tallyMappings'],
-  },
   geographyMasters: {
     all: () => ['geographyMasters'],
     list: (level) => ['geographyMasters', level],
@@ -97,44 +94,14 @@ export const queryKeys = {
     list: (financialYear) => ['outflow', 'list', { financialYear: financialYear || '' }],
     detail: (id) => ['outflow', 'detail', String(id)],
   },
-  debitNotes: {
-    all: () => ['debitNotes'],
-    list: () => ['debitNotes', 'list'],
-    detail: (code) => ['debitNotes', 'detail', String(code)],
-    fundSuggestions: (params) => ['debitNotes', 'fundSuggestions', params || {}],
-    fundSuggestionWeights: () => ['debitNotes', 'fundSuggestionWeights'],
-  },
-  creditNotes: {
-    all: () => ['creditNotes'],
-    list: () => ['creditNotes', 'list'],
-    detail: (code) => ['creditNotes', 'detail', String(code)],
-  },
-  journalEntries: {
-    all: () => ['journalEntries'],
-    list: () => ['journalEntries', 'list'],
-    detail: (code) => ['journalEntries', 'detail', String(code)],
-  },
   budgets: {
     all: () => ['budgets'],
     list: () => ['budgets', 'list'],
     detail: (id) => ['budgets', 'detail', String(id)],
     categoryUsage: () => ['budgets', 'categoryUsage'],
   },
-  paymentTypeGroups: {
-    all: () => ['paymentTypeGroups'],
-    list: (search) => ['paymentTypeGroups', 'list', { search: search || '' }],
-  },
-  paymentTypeLedgers: {
-    all: () => ['paymentTypeLedgers'],
-    list: (search) => ['paymentTypeLedgers', 'list', { search: search || '' }],
-  },
   financialYears: {
     all: () => ['financialYears'],
-  },
-  bankDetails: {
-    all: () => ['bankDetails'],
-    list: (search) => ['bankDetails', 'list', { search: search || '' }],
-    detail: (id) => ['bankDetails', 'detail', id],
   },
   employees: {
     all: () => ['employees'],

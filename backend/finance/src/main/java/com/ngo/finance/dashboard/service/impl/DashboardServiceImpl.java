@@ -7,8 +7,6 @@ import com.ngo.finance.funding.enums.GrantStatus;
 import com.ngo.finance.donor.repository.DonorRepository;
 import com.ngo.finance.funding.repository.GrantRepository;
 import com.ngo.finance.dashboard.service.DashboardService;
-import com.ngo.finance.transaction.entity.CreditNote;
-import com.ngo.finance.transaction.repository.CreditNoteRepository;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
@@ -32,9 +30,6 @@ public class DashboardServiceImpl implements DashboardService {
     @Autowired
     private GrantRepository grantRepository;
 
-    @Autowired
-    private CreditNoteRepository creditNoteRepository;
-
     @Override
     public DashboardSummaryResponse getSummary() {
         List<DonorMaster> donors = donorRepository.findAll();
@@ -42,13 +37,9 @@ public class DashboardServiceImpl implements DashboardService {
 
         long activeDonors = donors.stream().filter(d -> !isInactive(d)).count();
 
-        // Credit notes (INR, as booked) received on each grant.
+        // Money received on each grant. Credit notes are gone and receipts are not yet
+        // read from vouchers, so nothing counts as received for now.
         Map<String, BigDecimal> receivedByGrant = new HashMap<>();
-        for (CreditNote note : creditNoteRepository.findAll()) {
-            if (note.getGrantRef() != null) {
-                receivedByGrant.merge(note.getGrantRef(), nz(note.getAmount()), BigDecimal::add);
-            }
-        }
 
         // The funding chain, per grant on an active donor (grants on an inactive donor are
         // "blocked" and left out of it):

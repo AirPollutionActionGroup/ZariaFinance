@@ -17,7 +17,7 @@ import com.ngo.finance.masters.department.entity.Department;
 import com.ngo.finance.masters.department.repository.DepartmentRepository;
 import com.ngo.finance.masters.designation.entity.Designation;
 import com.ngo.finance.masters.designation.repository.DesignationRepository;
-import com.ngo.finance.transaction.dto.response.CreditNoteImportResponse.Status;
+import com.ngo.finance.common.enums.ImportRowStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -159,7 +159,7 @@ public class EmployeeImportService {
                 }
                 r.setDuplicate(!r.getWarnings().isEmpty());
             }
-            r.setStatus(!errors.isEmpty() ? Status.ERROR : !r.getWarnings().isEmpty() ? Status.WARNING : Status.READY);
+            r.setStatus(!errors.isEmpty() ? ImportRowStatus.ERROR : !r.getWarnings().isEmpty() ? ImportRowStatus.WARNING : ImportRowStatus.READY);
             checked.add(new Checked(r, errors.isEmpty() ? employee : null));
         }
 
@@ -167,17 +167,17 @@ public class EmployeeImportService {
         if (!request.isDryRun()) {
             for (Checked c : checked) {
                 RowResult r = c.result();
-                if (r.getStatus() == Status.ERROR) {
+                if (r.getStatus() == ImportRowStatus.ERROR) {
                     continue;
                 }
                 boolean wanted = selected != null ? selected.contains(r.getRowNumber()) : !r.isDuplicate();
                 if (!wanted) {
-                    r.setStatus(Status.SKIPPED);
+                    r.setStatus(ImportRowStatus.SKIPPED);
                     continue;
                 }
                 EmployeeResponse saved = employeeService.createEmployee(c.request());
                 r.setEmployeeId(saved.getId());
-                r.setStatus(Status.IMPORTED);
+                r.setStatus(ImportRowStatus.IMPORTED);
                 created++;
             }
             log.info("Employee import: {} of {} rows imported", created, checked.size());

@@ -13,7 +13,7 @@
  * Each journal becomes one voucher with one entry; its ledgers are found by
  * name in the chosen book's chart, and its donor comes from its cost centre.
  */
-import { parseTallyAmount, parseTallyDate } from '../../tally-import/lib/tallyParser.js';
+import { parseTallyAmount, parseTallyDate } from './tallyParser.js';
 import { masterForBook } from '../../payment-master/lib/accountStore.js';
 import { formatINR, parseAmount, validateVoucher, VOUCHER_STATUS } from './voucherStore.js';
 import { VOUCHER_TYPES } from './voucherTypes.js';

@@ -14,6 +14,7 @@ import { AmountInput, todayIso } from './VoucherParts.jsx';
 import { blankEntry, EMPTY_ENTRY_FUNDING, entriesFromVoucher, JournalEntries } from './JournalEntries.jsx';
 import { BOOKS } from '../../donor-management/lib/donorBook.js';
 import { againstLabel, PayAgainstDialog } from './PayAgainstDialog.jsx';
+import { LineCostCentre, othersDiffer } from './LineCostCentre.jsx';
 
 const blankLine = () => ({ ledgerId: '', amount: '', note: '' });
 
@@ -74,7 +75,7 @@ function fromVoucher(v) {
             ledgerId: l.ledgerId,
             amount: String(l.amount),
             note: l.note || '',
-            ...(l.against ? { against: l.against } : {}),
+            ...(l.against ? { against: l.against } : l.funding ? { funding: { donorId: l.funding.donorId, donorName: l.funding.donorName || '', fundId: l.funding.fundId ?? '', fundLabel: l.funding.fundLabel || '' } } : {}),
           })),
     ...(v.type === 'journal' ? { entries: entriesFromVoucher(journalEntries(v)) } : {}),
   };
@@ -151,6 +152,8 @@ export function VoucherForm({ type, master, vouchers, editing = null, saving = f
       lines: f.lines.map((l, j) => (j === i ? { ...l, ...changes } : l)),
     }));
   const addLine = () => patch((f) => ({ lines: [...f.lines, blankLine()] }));
+  // A payment line paid directly can carry its own cost centre; "Use on every line" copies it to the other direct lines.
+  const applyCostCentreToAll = (funding) => patch((f) => ({ lines: f.lines.map((l) => (l.against ? l : { ...l, funding })) }));
   const removeLine = (i) =>
     patch((f) => ({
       lines: f.lines.length > 1 ? f.lines.filter((_, j) => j !== i) : [blankLine()],
@@ -300,9 +303,11 @@ export function VoucherForm({ type, master, vouchers, editing = null, saving = f
                   patch((f) => ({
                     book: e.target.value,
                     ...EMPTY_FUNDING,
-                    ...(f.lines.some((l) => l.against)
-                      ? { lines: f.lines.filter((l) => !l.against).length ? f.lines.filter((l) => !l.against) : [blankLine()] }
-                      : {}),
+                    // Line cost centres are donors of the old book too.
+                    lines: (() => {
+                      const direct = f.lines.filter((l) => !l.against).map((l) => ({ ...l, funding: undefined }));
+                      return direct.length ? direct : [blankLine()];
+                    })(),
                     ...(f.entries
                       ? {
                           entries: f.entries.map((x) => ({
@@ -470,6 +475,16 @@ export function VoucherForm({ type, master, vouchers, editing = null, saving = f
                       disabled={Boolean(line.against)}
                     />
                     {line.against ? <AgainstTag against={line.against} item={openByKey.get(`${line.against.voucherId}:${line.against.lineId}`)} /> : null}
+                    {type === 'payment' && !line.against ? (
+                      <LineCostCentre
+                        value={line.funding}
+                        onChange={(funding) => setLine(i, { funding })}
+                        book={form.book}
+                        idPrefix={`vf-lines-${i}-`}
+                        errors={{ donorId: errors[`lines.${i}.donorId`], fundId: errors[`lines.${i}.fundId`] }}
+                        onApplyAll={othersDiffer(form.lines, line) ? () => applyCostCentreToAll(line.funding) : null}
+                      />
+                    ) : null}
                   </Box>
                   <TextField
                     size="small"

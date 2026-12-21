@@ -309,6 +309,9 @@ export function VoucherDetailPage({ type }) {
                     </Typography>
                     <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{[groupOf(p.ledgerId), p.note].filter(Boolean).join(' · ')}</Typography>
                     {p.against ? <AgainstLink against={p.against} entryCount={entryCounts(p.against.voucherId)} /> : null}
+                    {!p.against && p.funding ? (
+                      <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 0.25 }}>Cost centre · {fundingText(p.funding)}</Typography>
+                    ) : null}
                     {type === 'journal' && payable.get(p.id) && !cancelled ? <PaidNote item={payable.get(p.id)} /> : null}
                   </TableCell>
                   <TableCell align="right" sx={numSx}>

@@ -8,13 +8,14 @@ import { formatINR, isCashAccount, ledgerBalances, parseAmount, validateVoucher 
 import { PAYMENT_MODES, referenceLabel, VOUCHER_TYPES } from '../lib/voucherTypes.js';
 import { LedgerPicker } from './LedgerPicker.jsx';
 import { FundingFields } from './FundingFields.jsx';
+import { LineCostCentre, othersDiffer } from './LineCostCentre.jsx';
 
 const blankLine = () => ({ ledgerId: '', amount: '', note: '' });
 
 /**
  * Change one payment or receipt before it is imported: date, Tally type and no., the account, mode and
  * reference, narration and the lines; a receipt also its donor and fund profile. A payment line keeps the
- * journal it pays while its ledger stays.
+ * journal it pays while its ledger stays; a payment line paid directly can have its own cost centre.
  * type: 'payment' | 'receipt'; row: the import row (voucher from the file, form as planned);
  * onSave(form, { next }); onReset() drops the changes.
  */
@@ -119,6 +120,16 @@ export function ImportPaymentEditor({ type = 'payment', row, master, vouchers, b
                     <LedgerPicker id={`ipv-line-${i}`} master={master} value={l.ledgerId} onChange={(id) => setLine(i, { ledgerId: id })} filter={isPaid} balances={balances} error={errors[`lines.${i}.ledgerId`]} />
                     {l.against ? (
                       <Chip size="small" label={`Pays ${l.against.number}${l.against.entry > 0 ? ` · Entry ${l.against.entry + 1}` : ''}`} onDelete={() => setLine(i, { against: undefined })} sx={{ mt: 0.5, color: ACCENT, bgcolor: `${ACCENT}12` }} />
+                    ) : null}
+                    {type === 'payment' && !l.against ? (
+                      <LineCostCentre
+                        value={l.funding}
+                        onChange={(funding) => setLine(i, { funding })}
+                        book={book}
+                        idPrefix={`ipv-line-${i}-`}
+                        errors={{ donorId: errors[`lines.${i}.donorId`], fundId: errors[`lines.${i}.fundId`] }}
+                        onApplyAll={othersDiffer(form.lines, l) ? () => set({ lines: form.lines.map((x) => (x.against ? x : { ...x, funding: l.funding })) }) : null}
+                      />
                     ) : null}
                   </Box>
                   <TextField size="small" placeholder="Note (optional)" value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} />

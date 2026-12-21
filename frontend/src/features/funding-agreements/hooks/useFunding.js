@@ -1,8 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../../lib/query/queryKeys.js';
 import { useInflowBudgetLines } from '../../inflow-budget/hooks/useInflowBudget.js';
-import { useDebitNotes } from '../../debit-notes/hooks/useDebitNotes.js';
-import { useCreditNotes } from '../../credit-notes/hooks/useCreditNotes.js';
 import { fundingService } from '../services/fundingService.js';
 
 /** Every funding record (fund profile + its agreement), joined and staged by the server. */
@@ -72,46 +70,12 @@ export function useFundingRecord(profileId) {
 }
 
 /**
- * Money that has moved against a grant: received (inflow-budget actuals on the
- * profile's tranches), spent (debit notes) and the combined note ledger.
- * Received = actuals on the profile's tranches; spent = debit notes on the grant.
+ * Money that has moved against a grant. Credit and debit notes have been
+ * removed, so there are no transactions and nothing spent until vouchers are
+ * linked to grants; received still comes from the inflow-budget lines (zero for now).
  */
 export function useFundingMoney(grant, profile) {
   const inflowLinesQuery = useInflowBudgetLines();
-  const debitNotesQuery = useDebitNotes();
-  const creditNotesQuery = useCreditNotes();
-
-  const sameId = (a, b) => a != null && b != null && String(a) === String(b);
-  const onThisGrant = (n) =>
-    grant != null &&
-    (sameId(n.grant?.id, grant.id) || (!n.grant && sameId(n.fundProfile?.id, grant.fundProfileId ?? profile?.id)));
-
-  const noteRows = (notes, type) =>
-    (notes || []).filter(onThisGrant).map((n) => ({
-      id: n.id,
-      type,
-      date: n.date,
-      amount: n.amount,
-      partyName: type === 'DEBIT' ? n.payee?.name || '—' : n.donor?.name || '—',
-      paymentModeLabel: n.paymentMode?.name || '—',
-      reference: n.reference,
-      bankAccount: n.bankAccount?.name || null,
-      // What it is for: the tranche a receipt was booked to, or the budget line a payment was charged to.
-      purpose:
-        type === 'DEBIT'
-          ? [n.outflowLineId || n.lineCode, n.line].filter(Boolean).join(' · ') || null
-          : n.tranche?.name
-            ? String(n.tranche.name).split(/\s+[—–-]\s+/)[0]
-            : null,
-      foreign: n.currency && n.foreignAmount != null ? { currency: n.currency, amount: Number(n.foreignAmount) } : null,
-      remarks: n.remarks || null,
-      href: `/${type === 'DEBIT' ? 'debit' : 'credit'}-notes/${n.id}`,
-    }));
-
-  const transactions = [
-    ...noteRows(debitNotesQuery.data, 'DEBIT'),
-    ...noteRows(creditNotesQuery.data, 'CREDIT'),
-  ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
   const trancheIds = new Set(
     (profile?.disbursementRules || []).flatMap((r) => (r.trancheCriteria || []).map((t) => String(t.id))),
@@ -122,19 +86,14 @@ export function useFundingMoney(grant, profile) {
   const receivedByTranche = Object.fromEntries(
     trancheLines.map((line) => [String(line.id), { amount: Number(line.actualAmount) || 0, date: line.actualDate || null }]),
   );
-  const spent = transactions
-    .filter((t) => t.type === 'DEBIT')
-    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
 
-  const queries = [debitNotesQuery, creditNotesQuery, inflowLinesQuery];
-  const failed = queries.find((q) => q.isError);
   return {
-    transactions,
+    transactions: [],
     received,
     receivedByTranche,
-    spent,
-    isLoading: queries.some((q) => q.isPending),
-    error: failed ? failed.error : null,
-    retry: () => queries.forEach((q) => q.isError && q.refetch()),
+    spent: 0,
+    isLoading: inflowLinesQuery.isPending,
+    error: inflowLinesQuery.isError ? inflowLinesQuery.error : null,
+    retry: () => inflowLinesQuery.refetch(),
   };
 }

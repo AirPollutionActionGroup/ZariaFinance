@@ -24,7 +24,6 @@ import ApartmentIcon from '@mui/icons-material/Apartment';
 import BadgeIcon from '@mui/icons-material/Badge';
 import VolunteerActivismIcon from '@mui/icons-material/VolunteerActivism';
 import CategoryIcon from '@mui/icons-material/Category';
-import TuneIcon from '@mui/icons-material/Tune';
 import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import ContactPageIcon from '@mui/icons-material/ContactPage';
@@ -39,7 +38,6 @@ import { useGeographyMasters } from '../../geography/hooks/useGeographyMasters.j
 import { DocumentTypeTab } from '../components/DocumentTypeTab.jsx';
 import { OverBudgetReasonTab } from '../components/OverBudgetReasonTab.jsx';
 import { ReleaseCriterionTypeTab } from '../components/ReleaseCriterionTypeTab.jsx';
-import { FundSuggestionWeightsTab } from '../components/FundSuggestionWeightsTab.jsx';
 import {
   MasterToolbar,
   NameCell,
@@ -60,7 +58,7 @@ import { useCreateDonorType, useDonorTypeLifecycle, useDonorTypes, useUpdateDono
 
 /**
  * The masters, in tab order. `id` is also the ?tab= value, so links such as
- * /masters?tab=fund-suggestion (from the debit note's fund suggestions) open
+ * /masters?tab=cities open
  * that master directly.
  */
 const MASTERS = [
@@ -158,14 +156,6 @@ const MASTERS = [
     icon: LocationCityIcon,
     hint: 'Cities of each district',
     description: 'Cities, picked by state on donor, employee and programme forms and in imports.',
-  },
-  {
-    id: 'fund-suggestion',
-    group: 'Finance',
-    label: 'Fund suggestion',
-    icon: TuneIcon,
-    hint: 'How funds are ranked',
-    description: 'How a debit note scores the eligible funds to suggest the best one.',
   },
 ];
 
@@ -640,7 +630,6 @@ export function MasterPage() {
         />
       )}
 
-      {activeTab === 'fund-suggestion' && <FundSuggestionWeightsTab />}
 
       {['countries', 'states', 'districts', 'cities'].includes(activeTab) && (
         <GeographyTab

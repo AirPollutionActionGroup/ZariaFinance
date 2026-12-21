@@ -61,6 +61,30 @@ describe('importing Tally payments', () => {
     expect(rows[3].reasons.join(' ')).toMatch(/credits 2 ledgers/);
   });
 
+  it('gives a line booked to one cost centre that centre\'s donor and fund', () => {
+    const { master, id } = setup();
+    const book = [
+      ['Sample Trust 2026-27'],
+      ['Day Book'],
+      HEAD,
+      ['11-Apr-26', 'Printing & Stationery', '', '', 'Payment', '7', '250.00', ''],
+      ['', 'Donor', '', '', '', '', '', ''],
+      ['', 'Asha', '250.00', 'Dr', '', '', '', ''],
+      ['', 'Office Rent', '', '', '', '', '40.00', ''],
+      ['', 'Donor', '', '', '', '', '', ''],
+      ['', 'Unknown Centre', '40.00', 'Dr', '', '', '', ''],
+      ['', 'Cash', '', '', '', '', '', '290.00'],
+    ];
+    const donorFor = (centre) => (centre === 'Asha' ? { donorId: 7, donorName: 'Asha Trust', fundId: 31, fundLabel: 'FP-031' } : null);
+    const [row] = planPaymentImport(readDayBook(book), master, 'LC', { donorFor });
+    expect(row.status).toBe('READY');
+    expect(row.form.lines).toEqual([
+      { ledgerId: id('Printing & Stationery'), amount: '250', note: '', funding: { donorId: 7, donorName: 'Asha Trust', fundId: 31, fundLabel: 'FP-031' } },
+      { ledgerId: id('Office Rent'), amount: '40', note: '' },
+    ]);
+    expect(row.notes.join(' ')).toMatch(/Unknown Centre” has no donor chosen/);
+  });
+
   it('links a line to the open journal payable it pays and skips one already in', () => {
     const { master, id } = setup();
     const store = memoryStorage();

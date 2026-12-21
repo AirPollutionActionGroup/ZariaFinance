@@ -1,6 +1,6 @@
 import { paymentMasterApi } from '../../payment-master/api/paymentMasterApi.js';
 import { ValidationError } from '../../payment-master/lib/accountStore.js';
-import { cancelVoucher, createVoucher, findVoucher, loadVouchers, updateVoucher } from '../lib/voucherStore.js';
+import { cancelVoucher, createVoucher, deleteVouchersOfType, findVoucher, loadVouchers, updateVoucher } from '../lib/voucherStore.js';
 import { addSampleVouchers, removeSampleVouchers } from '../lib/sampleVouchers.js';
 
 /**
@@ -73,6 +73,9 @@ export const voucherApi = {
 
   /** Journals read from a Tally Day Book → { added, failed } (see importVouchers). */
   importJournals: async (forms, { actor } = {}) => voucherApi.importVouchers('journal', forms, { actor }),
+
+  /** Delete every voucher of one type → count deleted (journals that payments pay can't go). */
+  removeAllOfType: async (type) => deleteVouchersOfType(window.localStorage, type),
 
   /** Remove every sample voucher → count removed. */
   removeSamples: async () => removeSampleVouchers(window.localStorage),

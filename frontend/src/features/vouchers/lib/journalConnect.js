@@ -19,7 +19,7 @@ export function paymentForm(payment, lines = null) {
     mode: payment.mode || '',
     reference: payment.reference || '',
     narration: payment.narration || '',
-    lines: lines || payment.lines.map((l) => ({ ledgerId: l.ledgerId, amount: String(l.amount), note: l.note || '', ...(l.against ? { against: l.against } : {}) })),
+    lines: lines || payment.lines.map((l) => ({ ledgerId: l.ledgerId, amount: String(l.amount), note: l.note || '', ...(l.against ? { against: l.against } : l.funding ? { funding: l.funding } : {}) })),
   };
 }
 
@@ -48,6 +48,8 @@ export function paymentGroups(lines) {
     }
     const amount = Number(l.amount) || 0;
     g.total = round2(g.total + amount);
+    // The part paid directly keeps its cost centre (the first one found on the group's direct lines).
+    if (!l.against && l.funding && !g.funding) g.funding = l.funding;
     if (l.against) {
       const same = g.allocations.find((a) => a.against.voucherId === l.against.voucherId && a.against.lineId === l.against.lineId);
       if (same) same.amount = round2(same.amount + amount);
@@ -67,7 +69,7 @@ export function linesFromGroups(groups) {
     const rest = round2(g.total - linked.reduce((t, a) => t + a.amount, 0));
     return [
       ...linked.map((a) => ({ ledgerId: g.ledgerId, amount: String(a.amount), note: g.note, against: a.against })),
-      ...(rest > 0.004 || !linked.length ? [{ ledgerId: g.ledgerId, amount: String(rest), note: g.note }] : []),
+      ...(rest > 0.004 || !linked.length ? [{ ledgerId: g.ledgerId, amount: String(rest), note: g.note, ...(g.funding ? { funding: g.funding } : {}) }] : []),
     ];
   });
 }

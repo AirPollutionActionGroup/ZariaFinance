@@ -4,13 +4,6 @@ import {
   Card,
   CardContent,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableFooter,
-  TableHead,
-  TableRow,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -29,7 +22,6 @@ import { BOOK } from '../../../shared/constants/book.js';
 import { BUDGET_TYPE } from '../../budget/constants.js';
 import { BUDGET_TYPE_ICON } from '../../budget/components/budgetTypeIcons.js';
 import { useOutflowRow } from '../hooks/useOutflow.js';
-import { useDebitNotes } from '../../debit-notes/hooks/useDebitNotes.js';
 import { PAYMENT_STATUS, PAYMENT_STATUS_TONE } from '../constants.js';
 
 const MONEY_SX = { fontVariantNumeric: 'tabular-nums' };
@@ -90,72 +82,19 @@ function UsageBar({ budget, spent }) {
   );
 }
 
-/** The debit notes raised against this row. */
-function DebitNotesTable({ notes, navigate, onAdd }) {
-  if (!notes.length) {
-    return (
-      <Stack alignItems="center" spacing={1} sx={{ py: 4, px: 2, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: 2 }}>
-        <ReceiptLongOutlinedIcon sx={{ color: 'text.disabled', fontSize: 32 }} />
-        <Typography variant="body1" sx={{ fontWeight: 600 }}>Nothing spent yet</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Raise a debit note when money goes out against this line — it adds to Spent here.
-        </Typography>
-        <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onAdd} sx={{ mt: 1 }}>
-          Add debit note
-        </Button>
-      </Stack>
-    );
-  }
-
-  const total = notes.reduce((sum, n) => sum + (Number(n.amount) || 0), 0);
+/** What was paid against this row. Debit notes are gone; payments are not linked to rows yet. */
+function NothingSpent({ onAdd }) {
   return (
-    <TableContainer sx={{ overflowX: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
-      <Table size="small" sx={{ '& th': { ...SMALL_CAPS, whiteSpace: 'nowrap', bgcolor: 'var(--thead)' } }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>Debit note</TableCell>
-            <TableCell>Paid to</TableCell>
-            <TableCell>Payment</TableCell>
-            <TableCell align="right">Amount</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {notes.map((n) => (
-            <TableRow key={n.id} hover onClick={() => navigate(`/debit-notes/${n.id}`)} sx={{ cursor: 'pointer' }}>
-              <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 700 }}>{n.id}</Typography>
-                <Typography variant="caption" color="text.secondary">{formatDate(n.date)}</Typography>
-              </TableCell>
-              <TableCell>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{n.payee?.name || '—'}</Typography>
-                {n.remarks ? <Typography variant="caption" color="text.secondary">{n.remarks}</Typography> : null}
-              </TableCell>
-              <TableCell>
-                <Typography variant="body2" color="text.secondary">
-                  {[n.paymentMode?.name, n.reference].filter(Boolean).join(' · ') || '—'}
-                </Typography>
-                {n.reason ? (
-                  <Box sx={{ mt: 0.25 }}>
-                    <StatusChip label={`Over budget · ${n.reason}`} tone="warning" />
-                  </Box>
-                ) : null}
-              </TableCell>
-              <TableCell align="right" sx={{ ...MONEY_SX, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                {formatInrExact(n.amount)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-        <TableFooter>
-          <TableRow sx={{ '& td': { borderBottom: 'none', bgcolor: 'var(--card2)', color: 'text.primary', fontSize: 13 } }}>
-            <TableCell colSpan={3} sx={{ fontWeight: 600 }}>
-              Total spent · {notes.length} {notes.length === 1 ? 'note' : 'notes'}
-            </TableCell>
-            <TableCell align="right" sx={{ ...MONEY_SX, fontWeight: 700 }}>{formatInrExact(total)}</TableCell>
-          </TableRow>
-        </TableFooter>
-      </Table>
-    </TableContainer>
+    <Stack alignItems="center" spacing={1} sx={{ py: 4, px: 2, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: 2 }}>
+      <ReceiptLongOutlinedIcon sx={{ color: 'text.disabled', fontSize: 32 }} />
+      <Typography variant="body1" sx={{ fontWeight: 600 }}>Nothing spent yet</Typography>
+      <Typography variant="body2" color="text.secondary">
+        Record a payment voucher when money goes out against this line.
+      </Typography>
+      <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onAdd} sx={{ mt: 1 }}>
+        New payment
+      </Button>
+    </Stack>
   );
 }
 
@@ -164,7 +103,6 @@ export function OutflowDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const rowQuery = useOutflowRow(id);
-  const debitNotesQuery = useDebitNotes();
   const row = rowQuery.data;
 
   const back = (
@@ -183,16 +121,13 @@ export function OutflowDetailPage() {
     );
   }
 
-  const lineNotes = (debitNotesQuery.data || [])
-    .filter((n) => n.outflowLineId === row.id)
-    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const status = row.status;
   const budget = Number(row.expectedAmount) || 0;
   const spent = Number(row.spent) || 0;
   const over = row.remaining < 0;
   const late = status === 'OVERDUE' || status === 'PENDING' ? daysPast(row.expectedDate) : 0;
   const TypeIcon = BUDGET_TYPE_ICON[row.budgetType] || BUDGET_TYPE_ICON.PROGRAMME;
-  const addNote = () => navigate(`/debit-notes/new?line=${row.id}`);
+  const addNote = () => navigate('/payment-vouchers/new');
 
   return (
     <Box sx={{ maxWidth: 1400 }}>
@@ -219,7 +154,7 @@ export function OutflowDetailPage() {
               Open budget
             </Button>
             <Button variant="contained" startIcon={<AddIcon />} onClick={addNote}>
-              Add debit note
+              New payment
             </Button>
           </Stack>
         }
@@ -232,7 +167,7 @@ export function OutflowDetailPage() {
           {
             label: 'Spent',
             value: spent ? formatInrExact(spent) : '₹0',
-            note: lineNotes.length ? `${lineNotes.length} debit ${lineNotes.length === 1 ? 'note' : 'notes'}` : 'no debit notes yet',
+            note: 'nothing recorded yet',
           },
           {
             label: over ? 'Over budget' : 'Remaining',
@@ -243,7 +178,7 @@ export function OutflowDetailPage() {
           {
             label: 'Status',
             value: PAYMENT_STATUS[status] || status,
-            note: late ? `${late} ${late === 1 ? 'day' : 'days'} past the quarter's end` : status === 'PAID' ? 'debit notes cover the budget' : 'quarter not ended yet',
+            note: late ? `${late} ${late === 1 ? 'day' : 'days'} past the quarter's end` : status === 'PAID' ? 'payments cover the budget' : 'quarter not ended yet',
             color: STATUS_COLOR[status],
           },
         ]}
@@ -259,20 +194,14 @@ export function OutflowDetailPage() {
         }}
       >
         <SectionCard
-          title={`Debit notes${lineNotes.length ? ` · ${lineNotes.length}` : ''}`}
+          title="Payments"
           aside={
-            <Button size="small" onClick={() => navigate('/debit-notes')} sx={{ color: 'text.secondary' }}>
-              All debit notes
+            <Button size="small" onClick={() => navigate('/payment-vouchers')} sx={{ color: 'text.secondary' }}>
+              All payments
             </Button>
           }
         >
-          {debitNotesQuery.isPending ? (
-            <Typography variant="body2" color="text.secondary">Loading debit notes…</Typography>
-          ) : debitNotesQuery.isError ? (
-            <ErrorState error={debitNotesQuery.error} onRetry={debitNotesQuery.refetch} />
-          ) : (
-            <DebitNotesTable notes={lineNotes} navigate={navigate} onAdd={addNote} />
-          )}
+          <NothingSpent onAdd={addNote} />
         </SectionCard>
 
         <SectionCard title="Budget line">

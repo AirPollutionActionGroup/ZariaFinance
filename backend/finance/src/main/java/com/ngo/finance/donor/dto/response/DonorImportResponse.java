@@ -1,6 +1,6 @@
 package com.ngo.finance.donor.dto.response;
 
-import com.ngo.finance.transaction.dto.response.CreditNoteImportResponse;
+import com.ngo.finance.common.enums.ImportRowStatus;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -29,7 +29,7 @@ public class DonorImportResponse {
     public static class RowResult {
         private int rowNumber;
         /** Same statuses as the note imports: READY, WARNING, ERROR, IMPORTED, SKIPPED. */
-        private CreditNoteImportResponse.Status status;
+        private ImportRowStatus status;
         @Builder.Default
         private List<String> errors = new ArrayList<>();
         @Builder.Default

@@ -115,12 +115,9 @@ public class OverBudgetReasonService {
         return repository.findByStatusTrueOrderByNameAsc().stream().map(OverBudgetReason::getName).toList();
     }
 
+    /** Debit notes, the only users of a reason, have been removed: nothing uses one now. */
     private Map<Long, Long> usage() {
-        Map<Long, Long> used = new HashMap<>();
-        for (Object[] row : repository.countDebitNotesByReason()) {
-            used.put((Long) row[0], (Long) row[1]);
-        }
-        return used;
+        return new HashMap<>();
     }
 
     private static String letters(String text) {

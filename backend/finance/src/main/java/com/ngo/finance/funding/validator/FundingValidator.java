@@ -11,9 +11,6 @@ import com.ngo.finance.donor.entity.DonorMaster;
 import com.ngo.finance.funding.entity.GrantAgreement;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.geography.repository.CityRepository;
-import com.ngo.finance.funding.entity.DonorFundProfile;
-import com.ngo.finance.transaction.entity.CreditNote;
-import com.ngo.finance.transaction.repository.CreditNoteRepository;
 import com.ngo.finance.funding.dto.FundingRequest;
 import com.ngo.finance.funding.dto.FundingRequest.AgreementPart;
 import com.ngo.finance.programme.entity.Programme;
@@ -46,9 +43,6 @@ public class FundingValidator {
     private CityRepository cityRepository;
 
     @Autowired
-    private CreditNoteRepository creditNoteRepository;
-
-    @Autowired
     private com.ngo.finance.masters.budgetcategory.repository.BudgetCategoryRepository budgetCategoryRepository;
 
     @Autowired
@@ -68,53 +62,6 @@ public class FundingValidator {
         if (!errors.isEmpty()) {
             throw new ValidationException("Validation failed for one or more fields", errors);
         }
-    }
-
-    /**
-     * An edit may not remove a tranche that money was received against: credit
-     * notes point at tranches by id, and removing one would orphan them (and
-     * drop "received" to zero). Tranches are kept by sending their id.
-     */
-    public void validateTrancheRemovals(DonorFundProfile profile, CreateFundProfileRequest terms) {
-        Set<Long> kept = new java.util.HashSet<>();
-        if (terms.getDisbursementRules() != null) {
-            for (DisbursementRuleItem rule : terms.getDisbursementRules()) {
-                if (rule.getTrancheCriteria() == null) {
-                    continue;
-                }
-                for (TrancheCriterionItem tranche : rule.getTrancheCriteria()) {
-                    if (tranche.getId() != null) {
-                        kept.add(tranche.getId());
-                    }
-                }
-            }
-        }
-        Map<String, String> removedCodeById = new LinkedHashMap<>();
-        profile.getDisbursementRules().forEach(rule -> rule.getDonorTrancheCriteria().forEach(t -> {
-            if (t.getId() != null && !kept.contains(t.getId())) {
-                removedCodeById.put(String.valueOf(t.getId()), t.getTrancheCode());
-            }
-        }));
-        if (removedCodeById.isEmpty()) {
-            return;
-        }
-        List<CreditNote> received = creditNoteRepository.findByTrancheRefIn(removedCodeById.keySet());
-        if (received.isEmpty()) {
-            return;
-        }
-        Map<String, List<String>> notesByTranche = new LinkedHashMap<>();
-        for (CreditNote note : received) {
-            notesByTranche.computeIfAbsent(removedCodeById.get(note.getTrancheRef()), k -> new java.util.ArrayList<>())
-                    .add(note.getNoteCode());
-        }
-        String detail = notesByTranche.entrySet().stream()
-                .map(e -> e.getKey() + " (" + String.join(", ", e.getValue()) + ")")
-                .collect(java.util.stream.Collectors.joining("; "));
-        Map<String, String> errors = new LinkedHashMap<>();
-        errors.put("terms.disbursementRules.0.trancheCriteria",
-                "Money has been received against " + detail
-                        + " — a tranche with credit notes can't be removed. Change its amount or date instead.");
-        throw new ValidationException("Validation failed for one or more fields", errors);
     }
 
     private void validateTerms(CreateFundProfileRequest terms, DonorMaster donor, boolean creating,

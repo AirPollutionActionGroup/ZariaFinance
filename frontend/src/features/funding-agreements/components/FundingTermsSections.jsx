@@ -18,10 +18,12 @@ import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined';
 import PieChartOutlineOutlinedIcon from '@mui/icons-material/PieChartOutlineOutlined';
 import { formatDate } from '../../../lib/format/date.js';
 import { formatInr, formatInrExact } from '../../../lib/format/currency.js';
-import { pct } from '../../credit-notes/components/NoteLayout.jsx';
 import { FUND_CLASS_SHORT } from '../../donor-management/constants.js';
 import { StatusChip } from '../../../shared/components/index.js';
 import { relativeDay, trancheStatus } from '../lib/trancheStatus.js';
+
+/** Part of a whole as a whole-number percentage (0 when there is no whole). */
+const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 /* ---------- vocabulary ---------- */
 

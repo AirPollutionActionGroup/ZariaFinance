@@ -30,16 +30,13 @@ import { ErrorState, LoadingState, SearchField } from '../../../shared/component
 import { useAuth } from '../../../core/auth/index.js';
 import { queryKeys } from '../../../lib/query/queryKeys.js';
 import { fundingService } from '../../funding-agreements/services/fundingService.js';
-import { parseCsv } from '../../../lib/import/csv.js';
 import { useDonors } from '../../donor-management/hooks/useDonors.js';
 import { donorBook } from '../../donor-management/lib/donorBook.js';
 import { ACCOUNT_BOOKS, isCashOrBankLedger, masterForBook } from '../../payment-master/lib/accountStore.js';
 import { ACCENT, accentButtonSx, plainButtonSx } from '../../payment-master/components/MasterParts.jsx';
 import { useCreateLedgers, usePaymentMaster } from '../../payment-master/hooks/usePaymentMaster.js';
-import { readXlsx } from '../../tally-import/lib/xlsxReader.js';
-import { useTallyMappings } from '../../tally-import/hooks/useTallyMappings.js';
 import { useImportVouchers, useVouchers } from '../hooks/useVouchers.js';
-import { costCentresOf, guessDayBookBook, isPendingLedger, journalTallyType, suggestLedgerGroups, withNewLedgers, ledgerKey, missingLedgers, planJournalImport, readDayBook, rowAmount, rowTotal } from '../lib/tallyJournalImport.js';
+import { costCentresOf, guessDayBookBook, isPendingLedger, journalTallyType, suggestLedgerGroups, withNewLedgers, ledgerKey, missingLedgers, planJournalImport, rowAmount, rowTotal } from '../lib/tallyJournalImport.js';
 import { formatINR } from '../lib/voucherStore.js';
 import { isContraVoucher, isPaymentVoucher, planPaymentImport } from '../lib/tallyPaymentImport.js';
 import { isReceiptVoucher, planReceiptImport } from '../lib/tallyReceiptImport.js';
@@ -48,6 +45,7 @@ import { VOUCHER_TYPES } from '../lib/voucherTypes.js';
 import { ImportJournalEditor } from '../components/ImportJournalEditor.jsx';
 import { ImportPaymentEditor } from '../components/ImportPaymentEditor.jsx';
 import { CostCentres, DropZone, MissingLedgers, SummaryCards } from '../components/TallyImportParts.jsx';
+import { readDayBookFile, rememberDayBook, rememberedDayBook } from '../lib/dayBookFile.js';
 import { formatDate, VoucherHeader } from '../components/VoucherParts.jsx';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -97,13 +95,16 @@ const sectionTitle = (n, text) => (
   </Typography>
 );
 
-/** Import journals from a Tally Day Book — /journal-vouchers/import. */
+/** The Tally Import module's page; each import goes back there. */
+export const TALLY_IMPORT_PATH = '/tally-import';
+
+/** Import journals from a Tally Day Book — /tally-import/journal. */
 export const TallyJournalImportPage = () => <TallyVoucherImportPage type="journal" />;
-/** Import payments from a Tally Day Book — /payment-vouchers/import. */
+/** Import payments from a Tally Day Book — /tally-import/payment. */
 export const TallyPaymentImportPage = () => <TallyVoucherImportPage type="payment" />;
-/** Import receipts from a Tally Day Book — /receipt-vouchers/import. */
+/** Import receipts from a Tally Day Book — /tally-import/receipt. */
 export const TallyReceiptImportPage = () => <TallyVoucherImportPage type="receipt" />;
-/** Import contras from a Tally Day Book — /contra-vouchers/import. */
+/** Import contras from a Tally Day Book — /tally-import/contra. */
 export const TallyContraImportPage = () => <TallyVoucherImportPage type="contra" />;
 
 // Which Day Book vouchers each import takes.
@@ -112,14 +113,14 @@ const LEFT_OUT = { journal: 'payments, receipts and contras', payment: 'journals
 
 /**
  * Import vouchers of one type (journal | payment | receipt) from a Tally Day Book: choose the file,
- * match names, check and edit each voucher, import — /journal-vouchers/import, /payment-vouchers/import.
+ * match names, check and edit each voucher, import — /tally-import/journal, /tally-import/payment, ….
  */
 export function TallyVoucherImportPage({ type }) {
   const cfg = VOUCHER_TYPES[type];
   const isJournal = type === 'journal';
   const isReceipt = type === 'receipt';
   // Journals and receipts link to a donor through Tally's cost centres.
-  const usesCentres = isJournal || isReceipt;
+  const usesCentres = isJournal || isReceipt || type === 'payment';
   const isMine = IS_MINE[type];
   const noun = cfg.label.toLowerCase();
   const navigate = useNavigate();
@@ -127,14 +128,14 @@ export function TallyVoucherImportPage({ type }) {
   const masterQuery = usePaymentMaster();
   const vouchersQuery = useVouchers();
   const donorsQuery = useDonors();
-  const mappingsQuery = useTallyMappings();
   const importVouchers = useImportVouchers();
   const createLedgers = useCreateLedgers();
 
-  const [file, setFile] = useState(null); // { name, dayBook }
+  // The Day Book chosen on the Tally Import page (or another import) earlier in this visit.
+  const [file, setFile] = useState(() => rememberedDayBook()); // { name, dayBook }
   const [readError, setReadError] = useState(null);
   const [reading, setReading] = useState(false);
-  const [book, setBook] = useState('LC');
+  const [book, setBook] = useState(() => (rememberedDayBook() ? guessDayBookBook(rememberedDayBook().dayBook.company) : 'LC'));
   const [donorChoice, setDonorChoice] = useState(() => readSaved(DONOR_KEY));
   const [ledgerChoice, setLedgerChoice] = useState(() => readSaved(LEDGER_KEY));
   const [edits, setEdits] = useState({}); // fileRow → edited form
@@ -158,24 +159,14 @@ export function TallyVoucherImportPage({ type }) {
     () => (donorsQuery.data || []).filter((d) => donorBook(d) === book).sort((a, b) => (a.donorName || '').localeCompare(b.donorName || '')),
     [donorsQuery.data, book],
   );
-  // The Tally mapping of a cost centre (Tally Import screen): donor code and fund profile code.
-  const mapped = useMemo(() => {
-    const byCode = new Map((donorsQuery.data || []).map((d) => [String(d.donorCode || '').toUpperCase(), d]));
-    return new Map(
-      (mappingsQuery.data || [])
-        .filter((m) => m.kind === 'COST_CENTRE' && !m.ignored && m.donorCode && (!m.book || m.book === book))
-        .map((m) => [m.tallyName.trim().toLowerCase(), { donorId: byCode.get(m.donorCode.toUpperCase())?.id ?? '', fundCode: m.fundProfileCode || '' }]),
-    );
-  }, [donorsQuery.data, mappingsQuery.data, book]);
-  // A cost centre's donor and fund: the ones chosen here, else the Tally mapping's.
+  // A cost centre's donor and fund: the ones chosen here.
   const choiceOf = useCallback(
     (centre) => {
       const own = donorChoice[`${book}|${centre}`];
       if (own !== undefined && own !== null) return typeof own === 'object' ? { donorId: own.donorId ?? '', fundId: own.fundId ?? '', fundCode: '' } : { donorId: own, fundId: '', fundCode: '' };
-      const m = mapped.get(centre.trim().toLowerCase());
-      return m ? { donorId: m.donorId, fundId: '', fundCode: m.fundCode } : { donorId: '', fundId: '', fundCode: '' };
+      return { donorId: '', fundId: '', fundCode: '' };
     },
-    [donorChoice, book, mapped],
+    [donorChoice, book],
   );
   // Fund profiles of every donor chosen for a cost centre (the same cache as the journal form's fund picker).
   const centreNames = useMemo(() => (file && usesCentres ? [...new Set(file.dayBook.vouchers.filter(isMine).flatMap((v) => costCentresOf(v)))] : []), [file, usesCentres, isMine]);
@@ -228,7 +219,7 @@ export function TallyVoucherImportPage({ type }) {
     if (!file || !master) return [];
     const editMap = new Map(Object.entries(edits).map(([k, v]) => [Number(k), v]));
     if (isReceipt) return planReceiptImport(file.dayBook, master, book, { existing: vouchers || [], donorFor: fundingFor, ledgerFor: ledgerForPlan, newLedgers, edits: editMap, mode: bankMode });
-    if (!isJournal) return planPaymentImport(file.dayBook, master, book, { existing: vouchers || [], ledgerFor: ledgerForPlan, newLedgers, edits: editMap, mode: bankMode, link, type });
+    if (!isJournal) return planPaymentImport(file.dayBook, master, book, { existing: vouchers || [], ledgerFor: ledgerForPlan, newLedgers, edits: editMap, mode: bankMode, link, type, donorFor: fundingFor });
     return planJournalImport(file.dayBook, master, book, {
       existing: vouchers || [],
       donorFor: fundingFor,
@@ -278,11 +269,10 @@ export function TallyVoucherImportPage({ type }) {
     setReading(true);
     setReadError(null);
     try {
-      const table = /\.csv$/i.test(picked.name) ? parseCsv(await picked.text()) : await readXlsx(await picked.arrayBuffer());
-      const dayBook = readDayBook(table);
-      if (dayBook.error) throw new Error(dayBook.error);
-      setFile({ name: picked.name, dayBook });
-      setBook(guessDayBookBook(dayBook.company));
+      const read = await readDayBookFile(picked);
+      rememberDayBook(read);
+      setFile(read);
+      setBook(guessDayBookBook(read.dayBook.company));
       setEdits({});
       setSkipped({});
       setOpen({});
@@ -340,7 +330,7 @@ export function TallyVoucherImportPage({ type }) {
       const { added, failed } = await importVouchers.mutateAsync({ type, forms: ok, actor: user?.name || 'You' });
       const notSaved = failed.length + (forms.length - ok.length);
       const firstReason = failed[0]?.message || (ledgerFailed[0] ? `ledger “${ledgerFailed[0].form.name}” not created — ${ledgerFailed[0].message}` : '');
-      navigate(cfg.path, {
+      navigate(TALLY_IMPORT_PATH, {
         state: {
           toast: {
             severity: notSaved ? 'warning' : 'success',
@@ -361,8 +351,8 @@ export function TallyVoucherImportPage({ type }) {
         title={`Import ${noun}s from Tally`}
         subtitle={`Tally’s Day Book or ${cfg.label} Register exported to Excel. Check every ${noun}, fix or edit what you need, then import. Saved in this browser only.`}
         actions={
-          <Button size="small" startIcon={<ArrowBackIcon />} onClick={() => navigate(cfg.path)} sx={plainButtonSx}>
-            {cfg.title}
+          <Button size="small" startIcon={<ArrowBackIcon />} onClick={() => navigate(TALLY_IMPORT_PATH)} sx={plainButtonSx}>
+            Tally Import
           </Button>
         }
       />
@@ -675,7 +665,7 @@ export function TallyVoucherImportPage({ type }) {
             {ready.length - chosen.length ? <Box component="span" sx={{ color: 'text.secondary' }}> · {ready.length - chosen.length} left out by you</Box> : null}
           </Typography>
           <Box sx={{ flex: 1 }} />
-          <Button onClick={() => navigate(cfg.path)} disabled={importing} sx={plainButtonSx}>
+          <Button onClick={() => navigate(TALLY_IMPORT_PATH)} disabled={importing} sx={plainButtonSx}>
             Cancel
           </Button>
           <Button variant="contained" onClick={submit} disabled={!chosen.length || importing} sx={accentButtonSx}>
