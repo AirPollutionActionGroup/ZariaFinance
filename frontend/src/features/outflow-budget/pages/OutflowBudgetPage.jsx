@@ -40,7 +40,7 @@ const STATUS_TABS = [
   { code: 'OVERDUE', label: 'Overdue', color: 'var(--err)', hint: `${OVERDUE_THRESHOLD_DAYS}+ days past the quarter's end` },
   { code: 'PENDING', label: 'Pending', color: 'var(--warn)', hint: `1–${OVERDUE_THRESHOLD_DAYS} days past the quarter's end` },
   { code: 'DUE', label: 'Due', color: 'var(--muted)', hint: 'Quarter not ended yet' },
-  { code: 'PAID', label: 'Fully spent', color: 'var(--ok)', hint: 'Debit notes cover the budgeted amount' },
+  { code: 'PAID', label: 'Fully spent', color: 'var(--ok)', hint: 'Payments cover the budgeted amount' },
 ];
 
 /** Days a row is past its due date (0 if not yet due). */
@@ -413,7 +413,7 @@ export function OutflowBudgetPage() {
       <PageHeader
         eyebrow={fy === 'All' ? 'All financial years' : `FY ${fy}${fy === fyMaster.activeLabel ? ' · current year' : ''}`}
         title="Outflow budget"
-        subtitle="Budgeted vs spent for every approved budget line, quarter by quarter. Rows appear when a budget is approved; spending is recorded as debit notes — open a row to see them."
+        subtitle="Budgeted vs spent for every approved budget line, quarter by quarter. Rows appear when a budget is approved."
       />
 
       <StatStrip

@@ -187,7 +187,7 @@ export function DashboardPage() {
       color: 'var(--ok)',
       bg: 'var(--ok-bg)',
       valueColor: 'success.main',
-      onClick: () => navigate('/credit-notes'),
+      onClick: () => navigate('/receipt-vouchers'),
     },
     {
       key: 'outstanding',

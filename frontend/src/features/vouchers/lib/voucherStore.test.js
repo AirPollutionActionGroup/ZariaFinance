@@ -3,6 +3,7 @@ import { loadMaster, ledgerDeleteBlocker, seedDefaults, ValidationError } from '
 import {
   cancelVoucher,
   createVoucher,
+  deleteVouchersOfType,
   financialYear,
   formatBalance,
   fundingText,
@@ -334,6 +335,40 @@ describe('editing, cancelling and balances', () => {
   });
 });
 
+describe('payment line cost centre', () => {
+  const asha = { donorId: 7, donorName: 'Asha Trust', fundId: 31, fundLabel: 'FP-031 · Education' };
+
+  it('saves a donor and fund on each line paid directly; lines without one stay unlinked', () => {
+    const { storage, master, id } = setup();
+    const p = createVoucher(
+      storage,
+      'payment',
+      {
+        date: '2026-12-14',
+        book: 'LC',
+        accountId: id('Cash'),
+        mode: 'Cash',
+        lines: [
+          { ledgerId: id('Office Rent'), amount: '500', funding: asha },
+          { ledgerId: id('Office Rent'), amount: '20', note: 'Charges', funding: { donorId: '', donorName: '', fundId: '', fundLabel: '' } },
+        ],
+      },
+      master,
+    );
+    expect(p.funding).toBeNull();
+    expect(p.lines[0].funding).toEqual({ ...asha, disbursementType: null, trancheId: null, trancheLabel: '' });
+    expect(p.lines[1].funding).toBeUndefined();
+    expect(voucherFundings(p).map(fundingText)).toEqual(['Asha Trust · FP-031 · Education']);
+  });
+
+  it('a fund needs its donor; a donor alone is fine', () => {
+    const { master, id } = setup();
+    const form = (funding) => ({ date: '2026-12-14', book: 'LC', accountId: id('Cash'), mode: 'Cash', lines: [{ ledgerId: id('Office Rent'), amount: '10', funding }] });
+    expect(validateVoucher('payment', form({ donorId: '', fundId: 31 }), master)).toEqual({ 'lines.0.donorId': 'Choose the donor first.' });
+    expect(validateVoucher('payment', form({ donorId: 7, donorName: 'Asha Trust', fundId: '' }), master)).toEqual({});
+  });
+});
+
 describe('paying against a journal', () => {
   // An FC journal: salary 1,000 booked, 900 payable to staff and 100 TDS withheld.
   function booked() {
@@ -409,6 +444,16 @@ describe('paying against a journal', () => {
     // Without the other vouchers (e.g. a quick form check) the link isn't checked, but the ledger's book is.
     expect(validateVoucher('payment', pay(100, { book: 'LC' }), master)).toEqual({ 'lines.0.ledgerId': '“Salary Payable” is in the FC chart; this voucher is LC.' });
     expect(validateVoucher('payment', pay(100), master)).toEqual({});
+  });
+
+  it('deletes every voucher of a type; journals that payments pay go only after those payments', () => {
+    const { storage, jv, pay, master } = booked();
+    createVoucher(storage, 'payment', pay(400), master);
+    expect(() => deleteVouchersOfType(storage, 'journal')).toThrow(ValidationError);
+    expect(deleteVouchersOfType(storage, 'payment')).toBe(1);
+    expect(loadVouchers(storage).map((v) => v.id)).toEqual([jv.id]);
+    expect(deleteVouchersOfType(storage, 'journal')).toBe(1);
+    expect(loadVouchers(storage)).toEqual([]);
   });
 
   it('a journal with payments can’t be cancelled or lose its paid lines; cancelling the payment frees it', () => {

@@ -112,19 +112,19 @@ function CollectedBar({ expected, received }) {
   );
 }
 
-/** Each instalment received on the tranche — the credit notes raised against it. */
-function ReceiptsTable({ receipts, navigate, onAdd, canAdd }) {
+/** Each instalment received on the tranche. */
+function ReceiptsTable({ receipts, onAdd, canAdd }) {
   if (!receipts.length) {
     return (
       <Stack alignItems="center" spacing={1} sx={{ py: 4, px: 2, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: 2 }}>
         <ReceiptLongOutlinedIcon sx={{ color: 'text.disabled', fontSize: 32 }} />
         <Typography variant="body1" sx={{ fontWeight: 600 }}>Nothing received yet</Typography>
         <Typography variant="body2" color="text.secondary">
-          Raise a credit note against this tranche when the donor&apos;s money comes in — it shows up here automatically.
+          Record the donor&apos;s money as a receipt voucher when it comes in.
         </Typography>
         {canAdd ? (
           <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={onAdd} sx={{ mt: 1 }}>
-            New credit note
+            New receipt
           </Button>
         ) : null}
       </Stack>
@@ -137,14 +137,14 @@ function ReceiptsTable({ receipts, navigate, onAdd, canAdd }) {
       <Table size="small" sx={{ '& th': { ...SMALL_CAPS, whiteSpace: 'nowrap', bgcolor: 'var(--thead)' } }}>
         <TableHead>
           <TableRow>
-            <TableCell>Credit note</TableCell>
+            <TableCell>Receipt</TableCell>
             <TableCell>Receipt ref / UTR</TableCell>
             <TableCell align="right">Amount</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
           {receipts.map((r, i) => (
-            <TableRow key={r.creditNoteId} hover onClick={() => navigate(`/credit-notes/${r.creditNoteId}`)} sx={{ cursor: 'pointer' }}>
+            <TableRow key={r.creditNoteId} hover>
               <TableCell sx={{ whiteSpace: 'nowrap' }}>
                 <Stack direction="row" spacing={1.25} alignItems="center">
                   <Box
@@ -310,7 +310,7 @@ export function InflowDetailPage() {
       downloadCsv(`${fileBase}-receipts.csv`, inflowReceiptsCsv([view]));
     }
   };
-  const addCreditNote = () => navigate('/credit-notes/new');
+  const addCreditNote = () => navigate('/receipt-vouchers/new');
   const canAdd = outstanding > 0;
 
   return (
@@ -353,7 +353,7 @@ export function InflowDetailPage() {
               </MenuItem>
               <MenuItem onClick={() => exportAs('csv')} disabled={!receipts.length}>
                 <ListItemIcon><DescriptionOutlinedIcon fontSize="small" /></ListItemIcon>
-                <ListItemText primary={`Receipts (CSV) · ${receipts.length}`} secondary="One row per credit note — date, UTR, amount" />
+                <ListItemText primary={`Receipts (CSV) · ${receipts.length}`} secondary="One row per receipt — date, UTR, amount" />
               </MenuItem>
             </Menu>
             {row.fundProfileId ? (
@@ -367,7 +367,7 @@ export function InflowDetailPage() {
             ) : null}
             {canAdd ? (
               <Button variant="contained" startIcon={<AddIcon />} onClick={addCreditNote}>
-                New credit note
+                New receipt
               </Button>
             ) : null}
           </Stack>
@@ -425,12 +425,12 @@ export function InflowDetailPage() {
         <SectionCard
           title={`Receipts${receipts.length ? ` · ${receipts.length}` : ''}`}
           aside={
-            <Button size="small" onClick={() => navigate('/credit-notes')} sx={{ color: 'text.secondary' }}>
-              All credit notes
+            <Button size="small" onClick={() => navigate('/receipt-vouchers')} sx={{ color: 'text.secondary' }}>
+              All receipts
             </Button>
           }
         >
-          <ReceiptsTable receipts={receipts} navigate={navigate} onAdd={addCreditNote} canAdd={canAdd} />
+          <ReceiptsTable receipts={receipts} onAdd={addCreditNote} canAdd={canAdd} />
         </SectionCard>
 
         <Stack spacing={2}>

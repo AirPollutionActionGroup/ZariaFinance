@@ -98,7 +98,6 @@ public class FundingServiceImpl implements FundingService {
         }
         GrantAgreement existing = grantRepository.findByFundProfileId(profileId).stream().findFirst().orElse(null);
         validator.validate(request, donor, existing, false);
-        validator.validateTrancheRemovals(profile, request.getTerms());
         // The record as it was, for the change log (read before anything is written).
         FundingResponse was = query.get(profileId);
         FundingSnapshot before = FundingSnapshot.of(was.getTerms(), was.getAgreement());

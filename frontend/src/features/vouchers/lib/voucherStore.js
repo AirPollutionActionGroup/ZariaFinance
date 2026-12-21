@@ -13,6 +13,8 @@
  *   Each journal line has an id, so a payment can be made against it.
  * A payment line may be paid against a journal's payable line:
  *   against: { voucherId, lineId, number, entry, funding } (number / entry / funding kept for display).
+ * A payment line paid directly (no against) may carry its own cost centre:
+ *   funding: { donorId, donorName, fundId, fundLabel } — a line against a journal takes the journal's.
  */
 import { isCashOrBankLedger, ValidationError } from '../../payment-master/lib/accountStore.js';
 import { MODES_NEEDING_REFERENCE, PAYMENT_MODES, tallyTypeOf, VOUCHER_TYPES } from './voucherTypes.js';
@@ -172,6 +174,13 @@ export function validateVoucher(type, form, master, { vouchers = null, exceptId 
 
   if (VOUCHER_TYPES[type].funding) Object.assign(errors, fundingErrors(form, VOUCHER_TYPES[type].disbursement));
   checkLines(type, form, form.lines, '', errors, ledgerById, cashBank, book);
+  // A payment line paid directly may have its own cost centre (donor, then fund profile).
+  if (type === 'payment') {
+    (form.lines || []).forEach((l, i) => {
+      if (isBlankLine(l) || l.against || !l.funding) return;
+      Object.entries(fundingErrors(l.funding, false)).forEach(([k, msg]) => (errors[`lines.${i}.${k}`] = msg));
+    });
+  }
   // Paying against a journal needs the other vouchers to know what is still open.
   if (type === 'payment' && vouchers) checkAgainst(form, master, vouchers, exceptId, errors);
   return errors;
@@ -357,6 +366,7 @@ function toStored(type, form) {
             ...(type === 'payment' && l.against
               ? { against: { voucherId: l.against.voucherId, lineId: l.against.lineId, number: l.against.number || '', entry: l.against.entry ?? 0, funding: l.against.funding || null } }
               : {}),
+            ...(type === 'payment' && !l.against && l.funding && toFunding(l.funding, false) ? { funding: toFunding(l.funding, false) } : {}),
           }));
   return {
     date: form.date,
@@ -464,9 +474,14 @@ export function paymentsAgainst(vouchers, journalId) {
     .flatMap((payment) => payment.lines.filter((l) => l.against?.voucherId === journalId).map((line) => ({ payment, line })));
 }
 
-/** Every donor / fund link on a voucher: the voucher's own, or each journal entry's. */
+/** A payment line's cost centre: the journal's it pays, else its own; null when it has none. */
+export const lineFunding = (l) => l.against?.funding || l.funding || null;
+
+/** Every donor / fund link on a voucher: the voucher's own, each journal entry's, or each payment line's. */
 export function voucherFundings(v) {
-  return (v.type === 'journal' ? journalEntries(v).map((e) => e.funding) : [v.funding]).filter(Boolean);
+  if (v.type === 'journal') return journalEntries(v).map((e) => e.funding).filter(Boolean);
+  if (v.type === 'payment') return v.lines.map(lineFunding).filter(Boolean);
+  return [v.funding].filter(Boolean);
 }
 
 /** 'Asha Trust · FP-031 · Education'; '' when there is no funding. */
@@ -574,6 +589,25 @@ function keepPaidLines(master, vouchers, current, stored) {
       });
     }
   });
+}
+
+/**
+ * Delete every voucher of one type for good (cancelled ones too) → how many went.
+ * Journals that payments pay can't go: delete those payments first. Throws ValidationError.
+ */
+export function deleteVouchersOfType(storage, type) {
+  const vouchers = loadVouchers(storage);
+  if (type === 'journal') {
+    const paying = vouchers.filter((v) => v.type === 'payment' && v.lines.some((l) => l.against));
+    if (paying.length) {
+      throw new ValidationError({
+        form: `${paying.length} payment voucher${paying.length === 1 ? ' pays' : 's pay'} these journals. Delete the payment vouchers first, then the journals.`,
+      });
+    }
+  }
+  const kept = vouchers.filter((v) => v.type !== type);
+  saveVouchers(storage, kept);
+  return vouchers.length - kept.length;
 }
 
 /** Mark a voucher cancelled (it stays on record, out of balances). Throws ValidationError. */

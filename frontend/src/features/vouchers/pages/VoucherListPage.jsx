@@ -4,6 +4,7 @@ import { Alert, Box, Button, MenuItem, Paper, Snackbar, Stack, TableCell, TableR
 import AddIcon from '@mui/icons-material/Add';
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined';
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
+import DeleteSweepOutlinedIcon from '@mui/icons-material/DeleteSweepOutlined';
 import LinkIcon from '@mui/icons-material/Link';
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
@@ -14,11 +15,12 @@ import { useAuth } from '../../../core/auth/index.js';
 import { DataTable, SearchField } from '../../../shared/components/index.js';
 import { accentButtonSx } from '../../payment-master/components/MasterParts.jsx';
 import { usePaymentMaster } from '../../payment-master/hooks/usePaymentMaster.js';
-import { useAddSampleVouchers, useRemoveSampleVouchers, useUpdateVoucher, useUpdateVouchers, useVouchers } from '../hooks/useVouchers.js';
+import { useAddSampleVouchers, useDeleteVouchersOfType, useRemoveSampleVouchers, useUpdateVoucher, useUpdateVouchers, useVouchers } from '../hooks/useVouchers.js';
 import { financialYear, formatINR, fundingText, isCashAccount, isPayableLedger, journalEntries, journalPayStatuses, payableItems, round2, VOUCHER_STATUS, voucherFundings, voucherTotal } from '../lib/voucherStore.js';
 import { linkedOf, linesWithSuggestions, paymentForm, paymentGroups, suggestConnections } from '../lib/journalConnect.js';
 import { ConnectJournalDialog } from '../components/ConnectJournalDialog.jsx';
 import { AutoConnectDialog } from '../components/AutoConnectDialog.jsx';
+import { DeleteAllDialog } from '../components/DeleteAllDialog.jsx';
 import { VOUCHER_TYPES } from '../lib/voucherTypes.js';
 import { ContraTotals, JournalTotals, PaymentTotals, ReceiptTotals } from '../components/VoucherSummary.jsx';
 import { formatDate, ledgerName, SampleTag, todayIso, VoucherHeader, VoucherStatus } from '../components/VoucherParts.jsx';
@@ -82,6 +84,16 @@ function TransferEnd({ master, ledgerId, extra = 0, hue }) {
   );
 }
 
+/** Under a payment's lines: the donors its directly paid lines are charged to. */
+function DirectCentres({ v }) {
+  const donors = [...new Set(v.lines.filter((l) => !l.against && l.funding).map((l) => l.funding.donorName).filter(Boolean))];
+  return donors.length ? (
+    <Typography title={`Cost centre: ${donors.join(', ')}`} sx={{ fontSize: 12, color: 'text.secondary' }}>
+      {donors.join(', ')}
+    </Typography>
+  ) : null;
+}
+
 /** "Salaries & Wages +3 more": the first ledger and how many other ledgers (each counted once). */
 function particulars(master, v) {
   const names = [...new Set(v.lines.map((l) => ledgerName(master, l.ledgerId)))];
@@ -119,6 +131,14 @@ export function VoucherListPage({ type }) {
     } catch (err) {
       setToast({ severity: 'error', message: err.message });
     }
+  };
+  // Delete every voucher of this type (e.g. to import the same Tally file again).
+  const deleteAll = useDeleteVouchersOfType();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeAll = async () => {
+    const removed = await deleteAll.mutateAsync(type);
+    setConfirmDelete(false);
+    setToast({ severity: 'success', message: `${removed} ${cfg.label.toLowerCase()} voucher${removed === 1 ? '' : 's'} deleted.` });
   };
   const clearSamples = async () => {
     const removed = await removeSamples.mutateAsync();
@@ -287,6 +307,7 @@ export function VoucherListPage({ type }) {
           <Typography title={particulars(master, v)} sx={{ fontSize: 13.5 }}>
             {particulars(master, v)}
           </Typography>
+          {type === 'payment' ? <DirectCentres v={v} /> : null}
           {type === 'journal' ? (
             <JournalSummary v={v} />
           ) : againstNumbers(v).length ? (
@@ -371,6 +392,16 @@ export function VoucherListPage({ type }) {
         chips={[`${ofType.length} vouchers`, `FY ${fy}: ${formatINR(fyTotal)}`]}
         actions={
           <Stack direction="row" spacing={1}>
+            <Button
+              size="small"
+              color="error"
+              startIcon={<DeleteSweepOutlinedIcon sx={{ fontSize: 16 }} />}
+              disabled={!ofType.length || vouchersQuery.isPending}
+              onClick={() => setConfirmDelete(true)}
+              sx={{ textTransform: 'none' }}
+            >
+              Delete all
+            </Button>
             {hasSamples ? (
               <Button size="small" color="inherit" disabled={removeSamples.isPending} onClick={clearSamples} sx={{ textTransform: 'none', color: 'text.secondary' }}>
                 Remove sample data
@@ -393,7 +424,7 @@ export function VoucherListPage({ type }) {
               </Button>
             ) : null}
             {cfg.tally ? (
-              <Button size="small" variant="outlined" startIcon={<UploadFileOutlinedIcon sx={{ fontSize: 16 }} />} disabled={!masterQuery.data} onClick={() => navigate(`${cfg.path}/import`)} sx={{ textTransform: 'none' }}>
+              <Button size="small" variant="outlined" startIcon={<UploadFileOutlinedIcon sx={{ fontSize: 16 }} />} disabled={!masterQuery.data} onClick={() => navigate(`/tally-import/${type}`)} sx={{ textTransform: 'none' }}>
                 Import from Tally
               </Button>
             ) : null}
@@ -496,6 +527,17 @@ export function VoucherListPage({ type }) {
           error={connecting.error}
           onSave={saveConnection}
           onClose={() => setConnecting(null)}
+        />
+      ) : null}
+      {confirmDelete ? (
+        <DeleteAllDialog
+          open
+          label={cfg.label.toLowerCase()}
+          count={ofType.length}
+          total={ofType.reduce((t, v) => t + voucherTotal(v), 0)}
+          deleting={deleteAll.isPending}
+          onConfirm={removeAll}
+          onClose={() => setConfirmDelete(false)}
         />
       ) : null}
       {autoList ? <AutoConnectDialog open suggestions={autoList} master={master} saving={updateMany.isPending} onApply={applyAuto} onClose={() => setAutoList(null)} /> : null}

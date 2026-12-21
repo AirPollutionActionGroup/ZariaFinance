@@ -44,6 +44,11 @@ export function useAddSampleVouchers() {
   return useVoucherMutation(() => voucherApi.addSamples());
 }
 
+/** mutate(type) → number deleted */
+export function useDeleteVouchersOfType() {
+  return useVoucherMutation((type) => voucherApi.removeAllOfType(type));
+}
+
 /** mutate() → number removed */
 export function useRemoveSampleVouchers() {
   return useVoucherMutation(() => voucherApi.removeSamples());

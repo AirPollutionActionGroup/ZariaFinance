@@ -1,6 +1,6 @@
 package com.ngo.finance.employee.dto.response;
 
-import com.ngo.finance.transaction.dto.response.CreditNoteImportResponse;
+import com.ngo.finance.common.enums.ImportRowStatus;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +30,7 @@ public class EmployeeImportResponse {
     public static class RowResult {
         private int rowNumber;
         /** Same statuses as the other imports: READY, WARNING, ERROR, IMPORTED, SKIPPED. */
-        private CreditNoteImportResponse.Status status;
+        private ImportRowStatus status;
         @Builder.Default
         private List<String> errors = new ArrayList<>();
         @Builder.Default

@@ -23,7 +23,6 @@ import com.ngo.finance.donor.repository.DonorRepository;
 import com.ngo.finance.funding.dto.FundingRequest;
 import com.ngo.finance.masters.donortype.repository.DonorTypeMasterRepository;
 import com.ngo.finance.outflow.dto.RefDto;
-import com.ngo.finance.transaction.dto.request.CreateCreditNoteRequest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -145,61 +144,5 @@ public class TrancheCodeIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(kept.path("amountCriteria").decimalValue())
                 .isEqualByComparingTo("70000");
         org.assertj.core.api.Assertions.assertThat(added.path("trancheCode").asText()).isEqualTo(profileCode + "-T3");
-    }
-
-    @Test
-    @WithMockUser
-    void testTrancheWithMoneyReceivedCannotBeRemoved() throws Exception {
-        DonorMaster donor = seedDonor("B");
-        JsonNode body = objectMapper.readTree(send(post("/api/v1/funding"), FundingRequest.builder()
-                .donorId(donor.getId())
-                .terms(terms(null, List.of(
-                        tranche(null, "600", LocalDate.of(2026, 9, 1), false),
-                        tranche(null, "400", LocalDate.of(2026, 12, 1), true))))
-                .build())
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
-        long id = body.path("id").asLong();
-        JsonNode rule = body.path("terms").path("disbursementRules").get(0);
-        JsonNode first = rule.path("trancheCriteria").get(0);
-        JsonNode second = rule.path("trancheCriteria").get(1);
-
-        // Money received against the second tranche.
-        send(post("/api/v1/credit-notes"), CreateCreditNoteRequest.builder()
-                .date(LocalDate.of(2026, 9, 29))
-                .amount(new BigDecimal("250"))
-                .book(ContributionType.LC)
-                .paymentMode(new RefDto("1", "NEFT"))
-                .donor(new RefDto(String.valueOf(donor.getId()), donor.getDonorName()))
-                .fundProfile(new RefDto(String.valueOf(id), "Tranche code fund"))
-                .disbursementType("Tranches")
-                .tranche(new RefDto(second.path("id").asText(), second.path("trancheCode").asText()))
-                .reference("UTR-TC")
-                .actor("Tester")
-                .build())
-                .andExpect(status().isCreated());
-
-        // The inflow budget line shows the code.
-        mockMvc.perform(get("/api/v1/inflow-budget/" + second.path("id").asLong()))
-                .andExpect(jsonPath("$.trancheCode").value(second.path("trancheCode").asText()));
-
-        // Removing it is refused, naming the tranche…
-        send(put("/api/v1/funding/{id}", id), FundingRequest.builder().donorId(donor.getId())
-                .terms(terms(rule.path("id").asLong(), List.of(
-                        tranche(first.path("id").asLong(), "1000", LocalDate.of(2026, 9, 1), true))))
-                .build())
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors['terms.disbursementRules.0.trancheCriteria']").value(
-                        org.hamcrest.Matchers.containsString(second.path("trancheCode").asText())));
-
-        // …while editing it (same id) is fine and keeps the money linked.
-        send(put("/api/v1/funding/{id}", id), FundingRequest.builder().donorId(donor.getId())
-                .terms(terms(rule.path("id").asLong(), List.of(
-                        tranche(first.path("id").asLong(), "600", LocalDate.of(2026, 9, 1), false),
-                        tranche(second.path("id").asLong(), "500", LocalDate.of(2027, 1, 15), true))))
-                .build())
-                .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/inflow-budget/" + second.path("id").asLong()))
-                .andExpect(jsonPath("$.actualAmount").value(250))
-                .andExpect(jsonPath("$.expectedAmount").value(500));
     }
 }

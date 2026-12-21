@@ -58,6 +58,16 @@ describe('connecting payments to journals', () => {
     ]);
   });
 
+  it('keeps the cost centre on the part still paid directly', () => {
+    const funding = { donorId: 7, donorName: 'Asha Trust', fundId: 31, fundLabel: 'FP-031' };
+    const groups = paymentGroups([{ ledgerId: 'a', amount: 100, note: '', funding }]);
+    groups[0].allocations.push({ against: { voucherId: 'j1', lineId: 'l1', number: 'JV/1' }, amount: 60 });
+    expect(linesFromGroups(groups)).toEqual([
+      { ledgerId: 'a', amount: '60', note: '', against: { voucherId: 'j1', lineId: 'l1', number: 'JV/1' } },
+      { ledgerId: 'a', amount: '40', note: '', funding },
+    ]);
+  });
+
   it('matches one exact journal, else several that add up, else the oldest first', () => {
     const items = [
       { key: 'k1', ledgerId: 'p', date: '2026-04-01', number: 'JV/1', open: 300 },

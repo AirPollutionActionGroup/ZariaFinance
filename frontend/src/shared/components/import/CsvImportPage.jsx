@@ -67,7 +67,7 @@ const resolve = (v, draft) => (typeof v === 'function' ? v(draft) : v);
 /**
  * @typedef {Object} ImportSpec  What differs between the note imports.
  * @property {string} noun / nounPlural   'credit note' / 'credit notes'
- * @property {string} listPath            '/credit-notes' — notes open at `${listPath}/${code}`
+ * @property {string} listPath            '/donors' — records open at `${listPath}/${code}`
  * @property {string} backLabel, title, subtitle, templateDescription, fileSlug
  * @property {Array}  columns             template columns { header, field, required?, hint, options? }
  * @property {Function} templateCsv, readImportFile(text), errorReportCsv(results, rows), rowsToCsv(rows)

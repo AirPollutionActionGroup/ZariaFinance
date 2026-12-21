@@ -5,18 +5,14 @@ import com.ngo.finance.budget.entity.BudgetLine;
 import com.ngo.finance.budget.enums.BudgetStatus;
 import com.ngo.finance.budget.mapper.BudgetMapper;
 import com.ngo.finance.budget.repository.BudgetRepository;
-import com.ngo.finance.common.exception.DonorModuleException;
 import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.common.exception.ValidationException;
 import com.ngo.finance.outflow.dto.response.OutflowRowResponse;
-import com.ngo.finance.transaction.repository.DebitNoteRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The outflow schedule, derived (never stored) from APPROVED budgets: one row
- * per budget line per quarter with an amount. Also resolves a row id for the
- * debit / credit note services.
+ * per budget line per quarter with an amount. Debit notes, which recorded what
+ * was spent on a row, have been removed; until spending is read from vouchers,
+ * every row shows nothing spent.
  */
 @Service
 @RequiredArgsConstructor
@@ -41,8 +38,6 @@ public class OutflowScheduleService {
     private static final Pattern ROW_ID = Pattern.compile("^(BUD-\\d{4}-\\d{3,})-BL(\\d{2,})-Q([1-4])$");
 
     private final BudgetRepository budgetRepository;
-
-    private final DebitNoteRepository debitNoteRepository;
 
     /** A resolved outflow row: the budget line and quarter it stands for. */
     public record OutflowRow(Budget budget, BudgetLine line, int quarter) {
@@ -72,7 +67,6 @@ public class OutflowScheduleService {
 
     /** Rows of every approved budget, optionally for one financial year ("2026-27"). */
     public List<OutflowRowResponse> listRows(String financialYear) {
-        Map<String, BigDecimal> debits = sums(debitNoteRepository.sumByRow());
         LocalDate today = LocalDate.now();
 
         List<OutflowRowResponse> rows = new ArrayList<>();
@@ -86,8 +80,7 @@ public class OutflowScheduleService {
                     if (row.expectedAmount().signum() <= 0) {
                         continue;
                     }
-                    String key = line.getId() + ":" + q;
-                    rows.add(toResponse(row, debits.getOrDefault(key, BigDecimal.ZERO), today));
+                    rows.add(toResponse(row, BigDecimal.ZERO, today));
                 }
             }
         }
@@ -99,17 +92,11 @@ public class OutflowScheduleService {
 
     public OutflowRowResponse getRow(String rowId) {
         OutflowRow row = resolve(rowId);
-        return toResponse(row, spentOn(row), LocalDate.now());
+        return toResponse(row, BigDecimal.ZERO, LocalDate.now());
     }
 
-    /**
-     * Finds the row a note is raised against. Unknown ids are 404s for the
-     * outflow API; the note services catch the not-found and report a 400.
-     * A failed check doesn't mark the caller's transaction rollback-only: the
-     * imports catch it and report it on the row, then still commit.
-     */
-    @Transactional(readOnly = true, noRollbackFor = DonorModuleException.class)
-    public OutflowRow resolve(String rowId) {
+    /** Finds a row by its id; unknown ids are 404s. */
+    private OutflowRow resolve(String rowId) {
         Matcher m = ROW_ID.matcher(rowId == null ? "" : rowId.trim());
         if (!m.matches()) {
             throw new ResourceNotFoundException("Outflow row '" + rowId + "' not found");
@@ -130,11 +117,6 @@ public class OutflowScheduleService {
             throw new ResourceNotFoundException("Outflow row '" + rowId + "' not found — nothing is phased into that quarter");
         }
         return row;
-    }
-
-    /** Spent on a row = the debit notes raised against it. */
-    public BigDecimal spentOn(OutflowRow row) {
-        return debitNoteRepository.sumOnRow(row.line().getId(), (short) row.quarter());
     }
 
     private OutflowRowResponse toResponse(OutflowRow row, BigDecimal debit, LocalDate today) {
@@ -179,13 +161,5 @@ public class OutflowScheduleService {
             return "DUE";
         }
         return daysLate <= OVERDUE_THRESHOLD_DAYS ? "PENDING" : "OVERDUE";
-    }
-
-    private static Map<String, BigDecimal> sums(List<Object[]> rows) {
-        Map<String, BigDecimal> map = new HashMap<>();
-        for (Object[] r : rows) {
-            map.put(r[0] + ":" + r[1], (BigDecimal) r[2]);
-        }
-        return map;
     }
 }

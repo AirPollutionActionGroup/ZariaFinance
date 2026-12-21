@@ -459,7 +459,7 @@ export function InflowBudgetPage() {
             </MenuItem>
             <MenuItem onClick={() => exportAs('receipts')} disabled={!receiptCount}>
               <ListItemIcon><DescriptionOutlinedIcon fontSize="small" /></ListItemIcon>
-              <ListItemText primary={`Receipts (CSV) · ${receiptCount}`} secondary="One row per credit note received — date, UTR, amount" />
+              <ListItemText primary={`Receipts (CSV) · ${receiptCount}`} secondary="One row per receipt — date, UTR, amount" />
             </MenuItem>
           </Menu>
         </Stack>

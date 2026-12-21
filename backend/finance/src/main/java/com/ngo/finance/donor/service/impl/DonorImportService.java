@@ -23,7 +23,7 @@ import com.ngo.finance.masters.documenttype.entity.DocumentTypeMaster;
 import com.ngo.finance.masters.documenttype.repository.DocumentTypeMasterRepository;
 import com.ngo.finance.masters.donortype.entity.DonorTypeMaster;
 import com.ngo.finance.masters.donortype.repository.DonorTypeMasterRepository;
-import com.ngo.finance.transaction.dto.response.CreditNoteImportResponse.Status;
+import com.ngo.finance.common.enums.ImportRowStatus;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -164,7 +164,7 @@ public class DonorImportService {
                             : "Possible duplicate: an earlier row in this file has the same donor name");
                 }
             }
-            r.setStatus(!r.getErrors().isEmpty() ? Status.ERROR : !r.getWarnings().isEmpty() ? Status.WARNING : Status.READY);
+            r.setStatus(!r.getErrors().isEmpty() ? ImportRowStatus.ERROR : !r.getWarnings().isEmpty() ? ImportRowStatus.WARNING : ImportRowStatus.READY);
             checked.add(new Checked(r, r.getErrors().isEmpty() ? donor : null));
         }
 
@@ -172,7 +172,7 @@ public class DonorImportService {
         // (dry run: every row without an error), so rows left out don't leave gaps.
         for (Checked c : checked) {
             RowResult r = c.result();
-            boolean takes = r.getStatus() != Status.ERROR
+            boolean takes = r.getStatus() != ImportRowStatus.ERROR
                     && (selected == null || selected.contains(r.getRowNumber()))
                     && (request.isDryRun() || selected != null || !r.isDuplicate());
             if (r.getDonorCode() == null && takes) {
@@ -190,18 +190,18 @@ public class DonorImportService {
         if (!request.isDryRun()) {
             for (Checked c : checked) {
                 RowResult r = c.result();
-                if (r.getStatus() == Status.ERROR) {
+                if (r.getStatus() == ImportRowStatus.ERROR) {
                     continue;
                 }
                 boolean wanted = selected != null ? selected.contains(r.getRowNumber()) : !r.isDuplicate();
                 if (!wanted) {
-                    r.setStatus(Status.SKIPPED);
+                    r.setStatus(ImportRowStatus.SKIPPED);
                     continue;
                 }
                 DonorResponse saved = donorService.createDonor(c.request());
                 r.setDonorId(saved.getId());
                 r.setDonorCode(saved.getDonorCode());
-                r.setStatus(Status.IMPORTED);
+                r.setStatus(ImportRowStatus.IMPORTED);
                 created++;
             }
             log.info("Donor import: {} of {} rows imported", created, checked.size());
