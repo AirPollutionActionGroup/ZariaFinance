@@ -1,6 +1,4 @@
 import VolunteerActivismOutlinedIcon from '@mui/icons-material/VolunteerActivismOutlined';
-import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
-import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import { DonorsListPage } from './pages/DonorsListPage.jsx';
 import { DonorImportPage } from './pages/DonorImportPage.jsx';
@@ -26,11 +24,14 @@ import { OrganisationRegistrationCreatePage } from '../organisation-register/pag
 import { OrganisationRegisterDetailPage } from '../organisation-register/pages/OrganisationRegisterDetailPage.jsx';
 import { RoleDirectoryListPage } from '../role-directory/pages/RoleDirectoryListPage.jsx';
 import { RoleCreatePage } from '../role-directory/pages/RoleCreatePage.jsx';
-import BusinessIcon from '@mui/icons-material/Business';
-import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import PaymentOutlinedIcon from '@mui/icons-material/PaymentOutlined';
+import ListAltOutlinedIcon from '@mui/icons-material/ListAltOutlined';
+import CallReceivedOutlinedIcon from '@mui/icons-material/CallReceivedOutlined';
+import CallMadeOutlinedIcon from '@mui/icons-material/CallMadeOutlined';
+import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined';
+import CompareArrowsOutlinedIcon from '@mui/icons-material/CompareArrowsOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
 import { MODULE_ID } from './constants.js';
@@ -51,6 +52,11 @@ import { VendorDetailPage } from '../vendor-registration/pages/VendorDetailPage.
 import StorefrontOutlinedIcon from '@mui/icons-material/StorefrontOutlined';
 import { PaymentModesPage } from '../payment-mode/pages/PaymentModesPage.jsx';
 import { PaymentTypesPage } from '../payment-type/pages/PaymentTypesPage.jsx';
+import { PaymentMasterPage } from '../payment-master/pages/PaymentMasterPage.jsx';
+import { VoucherListPage } from '../vouchers/pages/VoucherListPage.jsx';
+import { VoucherFormPage } from '../vouchers/pages/VoucherFormPage.jsx';
+import { TallyJournalImportPage, TallyContraImportPage, TallyPaymentImportPage, TallyReceiptImportPage } from '../vouchers/pages/TallyJournalImportPage.jsx';
+import { VoucherDetailPage } from '../vouchers/pages/VoucherDetailPage.jsx';
 import { BankDetailsPage } from '../bank-details/pages/BankDetailsPage.jsx';
 import { BankDetailDetailPage } from '../bank-details/pages/BankDetailDetailPage.jsx';
 import { FinancialYearsPage } from '../financial-year/pages/FinancialYearsPage.jsx';
@@ -75,6 +81,11 @@ import { CreditNoteDetailPage } from '../credit-notes/pages/CreditNoteDetailPage
 import { CreditNoteCreatePage } from '../credit-notes/pages/CreditNoteCreatePage.jsx';
 import { CreditNoteImportPage } from '../credit-notes/pages/CreditNoteImportPage.jsx';
 import AssignmentReturnOutlinedIcon from '@mui/icons-material/AssignmentReturnOutlined';
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
+import { JournalEntriesPage } from '../journal-entries/pages/JournalEntriesPage.jsx';
+import { JournalEntryCreatePage, JournalEntryEditPage } from '../journal-entries/pages/JournalEntryCreatePage.jsx';
+import { JournalEntryDetailPage } from '../journal-entries/pages/JournalEntryDetailPage.jsx';
+import { JournalEntryImportPage } from '../journal-entries/pages/JournalEntryImportPage.jsx';
 
 /**
  * Donor Management module definition — registered in app/modules.js.
@@ -118,11 +129,17 @@ export const donorManagementModule = {
     { label: 'Bank Details', path: '/bank-details', icon: AccountBalanceOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Financial Year', path: '/financial-years', icon: CalendarMonthOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Payment Type', path: '/payment-types', icon: AccountTreeOutlinedIcon, section: 'FINANCE & PAYMENTS' },
+    { label: 'Payment Master', path: '/payment-master', icon: ListAltOutlinedIcon, section: 'FINANCE & PAYMENTS' },
+    { label: 'Receipt Voucher', path: '/receipt-vouchers', icon: CallReceivedOutlinedIcon, section: 'FINANCE & PAYMENTS' },
+    { label: 'Payment Voucher', path: '/payment-vouchers', icon: CallMadeOutlinedIcon, section: 'FINANCE & PAYMENTS' },
+    { label: 'Contra Voucher', path: '/contra-vouchers', icon: CompareArrowsOutlinedIcon, section: 'FINANCE & PAYMENTS' },
+    { label: 'Journal Voucher', path: '/journal-vouchers', icon: SwapHorizOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Budget', path: '/budgets', icon: RequestQuoteOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Inflow Budget', path: '/inflow-budget', icon: TrendingUpOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Outflow Budget', path: '/outflow-budget', icon: TrendingDownOutlinedIcon, section: 'FINANCE & PAYMENTS' },
-    { label: 'Debit Notes', path: '/debit-notes', icon: ReceiptLongOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Credit Notes', path: '/credit-notes', icon: AssignmentReturnOutlinedIcon, section: 'FINANCE & PAYMENTS' },
+    { label: 'Debit Notes', path: '/debit-notes', icon: ReceiptLongOutlinedIcon, section: 'FINANCE & PAYMENTS' },
+    { label: 'Journal Entries', path: '/journal-entries', icon: MenuBookOutlinedIcon, section: 'FINANCE & PAYMENTS' },
     { label: 'Tally Import', path: '/tally-import', icon: SyncAltOutlinedIcon, section: 'FINANCE & PAYMENTS' },
   ],
   routes: [
@@ -168,6 +185,27 @@ export const donorManagementModule = {
     { path: '/vendor-registration/:id', element: <VendorDetailPage /> },
     { path: '/payment-modes', element: <PaymentModesPage /> },
     { path: '/payment-types', element: <PaymentTypesPage /> },
+    { path: '/payment-master', element: <PaymentMasterPage /> },
+    { path: '/receipt-vouchers', element: <VoucherListPage type="receipt" /> },
+    { path: '/receipt-vouchers/new', element: <VoucherFormPage type="receipt" /> },
+    { path: '/receipt-vouchers/import', element: <TallyReceiptImportPage /> },
+    { path: '/receipt-vouchers/:id', element: <VoucherDetailPage type="receipt" /> },
+    { path: '/receipt-vouchers/:id/edit', element: <VoucherFormPage type="receipt" /> },
+    { path: '/payment-vouchers', element: <VoucherListPage type="payment" /> },
+    { path: '/payment-vouchers/new', element: <VoucherFormPage type="payment" /> },
+    { path: '/payment-vouchers/import', element: <TallyPaymentImportPage /> },
+    { path: '/payment-vouchers/:id', element: <VoucherDetailPage type="payment" /> },
+    { path: '/payment-vouchers/:id/edit', element: <VoucherFormPage type="payment" /> },
+    { path: '/contra-vouchers', element: <VoucherListPage type="contra" /> },
+    { path: '/contra-vouchers/new', element: <VoucherFormPage type="contra" /> },
+    { path: '/contra-vouchers/import', element: <TallyContraImportPage /> },
+    { path: '/contra-vouchers/:id', element: <VoucherDetailPage type="contra" /> },
+    { path: '/contra-vouchers/:id/edit', element: <VoucherFormPage type="contra" /> },
+    { path: '/journal-vouchers', element: <VoucherListPage type="journal" /> },
+    { path: '/journal-vouchers/new', element: <VoucherFormPage type="journal" /> },
+    { path: '/journal-vouchers/import', element: <TallyJournalImportPage /> },
+    { path: '/journal-vouchers/:id', element: <VoucherDetailPage type="journal" /> },
+    { path: '/journal-vouchers/:id/edit', element: <VoucherFormPage type="journal" /> },
     { path: '/bank-details', element: <BankDetailsPage /> },
     { path: '/bank-details/:id', element: <BankDetailDetailPage /> },
     { path: '/financial-years', element: <FinancialYearsPage /> },
@@ -187,6 +225,11 @@ export const donorManagementModule = {
     { path: '/credit-notes/new', element: <CreditNoteCreatePage /> },
     { path: '/credit-notes/import', element: <CreditNoteImportPage /> },
     { path: '/credit-notes/:id', element: <CreditNoteDetailPage /> },
+    { path: '/journal-entries', element: <JournalEntriesPage /> },
+    { path: '/journal-entries/new', element: <JournalEntryCreatePage /> },
+    { path: '/journal-entries/import', element: <JournalEntryImportPage /> },
+    { path: '/journal-entries/:id', element: <JournalEntryDetailPage /> },
+    { path: '/journal-entries/:id/edit', element: <JournalEntryEditPage /> },
     { path: '/tally-import', element: <TallyImportPage /> },
     { path: '/funding', element: <FundingListPage /> },
     { path: '/funding/new', element: <FundingFormPage mode="new" /> },

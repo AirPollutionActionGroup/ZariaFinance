@@ -175,7 +175,7 @@ export function FigureTile({ label, value, sub, color, children }) {
  * The figure strip above a notes list: the period and note count, Clear filters
  * when any are on, and four FigureTiles. Its figures follow the filters.
  */
-export function FigureStrip({ period, count, filtered, onClearFilters, children }) {
+export function FigureStrip({ period, count, filtered, onClearFilters, noun = ['note', 'notes'], children }) {
   return (
     <Card variant="outlined" sx={{ mb: 2, borderRadius: 3, overflow: 'hidden' }}>
       <Stack
@@ -186,7 +186,7 @@ export function FigureStrip({ period, count, filtered, onClearFilters, children 
         <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>
           {period}
           <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
-            {' '}· {plural(count, 'note')}
+            {' '}· {plural(count, noun[0], noun[1])}
           </Box>
         </Typography>
         {filtered ? (

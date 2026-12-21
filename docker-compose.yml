@@ -3,7 +3,7 @@ version: '3.8'
 services:
   db:
     image: postgres:15-alpine
-    container_name: zariya-db
+    container_name: ${PREFIX:-zariya}-db
     environment:
       POSTGRES_DB: finance
       POSTGRES_USER: finance_user
@@ -11,7 +11,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5433:5432" # Bind PostgreSQL to local port 5433 to avoid host 5432 conflict
+      - "127.0.0.1:${DB_PORT:-5433}:5432" # Bind PostgreSQL to local port 5433 to avoid host 5432 conflict
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U finance_user -d finance"]
       interval: 5s
@@ -22,7 +22,7 @@ services:
 
   backend:
     image: eclipse-temurin:21-jdk-alpine
-    container_name: zariya-backend
+    container_name: ${PREFIX:-zariya}-backend
     working_dir: /app
     volumes:
       - ./backend/finance:/app
@@ -32,8 +32,9 @@ services:
       SPRING_DATASOURCE_USERNAME: finance_user
       SPRING_DATASOURCE_PASSWORD: finance_secure_password
       PORT: 5174
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-http://localhost:83,http://127.0.0.1:83,http://74.225.180.0:83,http://localhost:5173}
     ports:
-      - "127.0.0.1:5174:5174" # Bind backend only to localhost
+      - "127.0.0.1:${BACKEND_PORT:-5174}:5174" # Bind backend only to localhost
     command: ./gradlew bootRun --no-daemon
     depends_on:
       db:
@@ -44,7 +45,7 @@ services:
 
   frontend:
     image: node:20-alpine
-    container_name: zariya-frontend
+    container_name: ${PREFIX:-zariya}-frontend
     working_dir: /app
     volumes:
       - ./frontend:/app
@@ -52,7 +53,7 @@ services:
     environment:
       - VITE_PROXY_TARGET=http://backend:5174
     ports:
-      - "127.0.0.1:5173:5173" # Bind frontend only to localhost
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173" # Bind frontend only to localhost
     command: sh -c "npm install && npm run dev -- --host"
     networks:
       - zariya-network
@@ -60,9 +61,9 @@ services:
   nginx:
     build:
       context: ./nginx
-    container_name: zariya-nginx-gateway
+    container_name: ${PREFIX:-zariya}-nginx-gateway
     ports:
-      - "83:80" # Expose HTTP port 83 to the host machine
+      - "${NGINX_PORT:-83}:80" # Host port from .env (default 83)
     depends_on:
       - frontend
       - backend
@@ -71,9 +72,9 @@ services:
 
   adminer:
     image: adminer:latest
-    container_name: zariya-adminer
+    container_name: ${PREFIX:-zariya}-adminer
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${ADMINER_PORT:-8080}:8080"
     depends_on:
       - db
     networks:

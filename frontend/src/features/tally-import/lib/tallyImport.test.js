@@ -123,7 +123,8 @@ describe('converting vouchers to note import rows', () => {
 
     // Not mapped yet → its required fields are listed as missing.
     expect(out.debit[1].row).toMatchObject({ rowNumber: 3, tallyVoucherNo: '119', amountInr: '3200', payeeCode: null });
-    expect(out.debit[1].missing).toEqual(['outflow_line_id', 'payee_category', 'payee_code', 'paid_via', 'payment_group']);
+    // Debit notes take line and payee from the journal entry with the same Tally voucher, so only the group is missing.
+    expect(out.debit[1].missing).toEqual(['payment_group']);
 
     expect(out.credit).toHaveLength(1);
     expect(out.credit[0].row).toMatchObject({
@@ -191,7 +192,7 @@ describe('converting vouchers to note import rows', () => {
     const out = convertVouchers(vouchers, MAPPINGS);
     const debitRows = out.debit.map((e) => e.row);
     const creditRows = out.credit.map((e) => e.row);
-    expect(readDebitFile(debitCsv(debitRows)).rows[0]).toMatchObject({ tallyVoucherNo: '118', payeeCode: 'VEN-001', amountInr: '22500' });
+    expect(readDebitFile(debitCsv(debitRows)).rows[0]).toMatchObject({ tallyVoucherNo: '118', tallyVoucherType: 'Payment', amountInr: '22500' });
     expect(readCreditFile(creditCsv(creditRows)).rows[0]).toMatchObject({ tallyVoucherNo: '45', donorCode: 'DNR-CD-001' });
   });
 });
