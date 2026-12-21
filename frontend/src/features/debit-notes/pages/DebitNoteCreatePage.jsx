@@ -1,29 +1,20 @@
-import { useMemo, useState } from 'react';
-import {
-  Alert,
-  Autocomplete,
-  Box,
-  Button,
-  Chip,
-  Grid,
-  InputAdornment,
-  MenuItem,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material';
+import { useMemo, useRef, useState } from 'react';
+import { Alert, Autocomplete, Link, Box, Button, Card, Divider, Grid, IconButton, InputAdornment, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
-import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
-import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
-import VolunteerActivismOutlinedIcon from '@mui/icons-material/VolunteerActivismOutlined';
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
+import CloseIcon from '@mui/icons-material/Close';
+import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import SaveIcon from '@mui/icons-material/Save';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../core/auth/index.js';
+import { queryKeys } from '../../../lib/query/queryKeys.js';
+import { fundingService } from '../../funding-agreements/services/fundingService.js';
 import { ErrorState, LoadingState, PageHeader, StatusChip } from '../../../shared/components/index.js';
 import { SearchableSelect } from '../../../components/SearchableSelect.jsx';
 import { formatInrExact } from '../../../lib/format/currency.js';
@@ -33,60 +24,54 @@ import { rowRemaining, rowSpent } from '../../outflow-budget/lib/spent.js';
 import { BUDGET_TYPE, BUDGET_TYPE_TONE } from '../../budget/constants.js';
 import { usePaymentModes } from '../../payment-mode/hooks/usePaymentModes.js';
 import { usePaymentTypeGroups } from '../../payment-type/hooks/usePaymentTypeGroups.js';
-import { usePaymentTypeLedgers } from '../../payment-type/hooks/usePaymentTypeLedgers.js';
 import { useBankDetails } from '../../bank-details/hooks/useBankDetails.js';
-import { useDonors } from '../../donor-management/hooks/useDonors.js';
-import { useDonorFunding, useFundingRecord } from '../../funding-agreements/hooks/useFunding.js';
-import { BOOKS, donorBook } from '../../donor-management/lib/donorBook.js';
+import { useFundingRecord } from '../../funding-agreements/hooks/useFunding.js';
+import { BOOKS } from '../../donor-management/lib/donorBook.js';
 import { useInflowBudgetLines } from '../../inflow-budget/hooks/useInflowBudget.js';
 import { computeGrantBalance } from '../lib/grantBalance.js';
-import { useEmployees } from '../../employee-list/hooks/useEmployees.js';
-import { useVendors } from '../../vendor-registration/hooks/useVendors.js';
+import { FundBalanceStrip } from '../components/FundBalanceStrip.jsx';
+import { NOT_SPECIFIED, notSpecifiedMode } from '../lib/paymentModeFallback.js';
 import { useCreateDebitNote, useDebitNotes } from '../hooks/useDebitNotes.js';
 import { debitTotalsByLine } from '../lib/debitTotals.js';
-import { FundSuggestionsDialog } from '../components/FundSuggestionsDialog.jsx';
-import { FundSuggestionBanner } from '../components/FundSuggestionBanner.jsx';
+import { useJournalEntries } from '../../journal-entries/hooks/useJournalEntries.js';
+import { JOURNAL_STATUS } from '../../journal-entries/lib/journalStore.js';
+import { journalTotal, mappedJournalCodes, MAX_MAPPED_JOURNALS, splitIntoNotes } from '../lib/journalMapping.js';
 import { useCreditNotes } from '../../credit-notes/hooks/useCreditNotes.js';
-import { Figure, FormSection, MONEY_SX } from '../../credit-notes/components/NoteLayout.jsx';
+import { Fact, Figure, FormSection, MONEY_SX } from '../../credit-notes/components/NoteLayout.jsx';
 import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_BYTES, PAYEE_CATEGORIES } from '../constants.js';
-import { useActiveOverBudgetReasons } from '../../masters/hooks/useOverBudgetReasons.js';
 
 const MAX_MB = ATTACHMENT_MAX_BYTES / (1024 * 1024);
-/** Employee Master statuses that can still be paid — must match EMPLOYEE_STATUSES verbatim. */
-const PAYABLE_EMPLOYEE_STATUSES = ['Active', 'On Notice'];
 const todayLocal = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 
 /** Field → label, for the "still needed" summary. */
 const FIELD_LABELS = {
-  line: 'Outflow line',
+  journalCodes: 'Journal entries',
   date: 'Date',
   amount: 'Amount',
-  reason: 'Over-budget reason',
+  reason: 'Over-budget reason (from the journal entry)',
   book: 'Book',
-  payeeCategory: 'Payee category',
-  payeeId: 'Payee',
+  payee: 'Payee (from the journal entry)',
   paymentModeId: 'Payment mode',
   groupId: 'Group',
-  donorId: 'Donor',
-  fundId: 'Fund profile',
 };
 
-function initialForm(line) {
+/**
+ * The outflow line, donor and fund profile are not picked on this form: they
+ * come from the journal entries the note is mapped to (journalCodes — they all share them), and are kept
+ * in `line`, `donorId` and `fundId` so the budget and fund checks work as before.
+ */
+function initialForm() {
   return {
-    line,
+    journalCodes: [],
+    line: null,
     date: todayLocal(),
     amount: '',
-    reason: '',
-    book: line?.book || 'LC',
-    payeeCategory: 'VENDOR',
-    payeeId: '',
+    book: 'LC',
     paymentModeId: '',
     bankAccountId: '',
     groupId: '',
-    ledgerId: '',
     donorId: '',
     fundId: '',
-    reference: '',
     tallyVoucherType: '',
     tallyVoucherNo: '',
     remarks: '',
@@ -100,56 +85,310 @@ const snapshot = (options, value) => {
   return opt ? { id: opt.value, name: opt.name ?? opt.label } : null;
 };
 
-/** Available balance on the chosen fund profile, and what's left once this debit is charged to it. */
-function FundBalanceStrip({ balance, thisNote, loading, failed }) {
-  const after = balance.available - thisNote;
-  const short = !loading && after < 0;
-  const received = balance.total ? Math.min(100, (balance.received / balance.total) * 100) : 0;
-  const money = (v) => (loading ? '…' : v < 0 ? `−${formatInrExact(-v)}` : formatInrExact(v));
+const payeeCategoryLabel = (code) => PAYEE_CATEGORIES.find((c) => c.value === code)?.label || '';
+
+const CAPS_SX = { textTransform: 'uppercase', letterSpacing: '0.06em', fontSize: 10.5, fontWeight: 600, color: 'text.secondary' };
+
+/** One picked journal entry: code link, date / Tally / remarks, amount and a remove button. */
+function JournalEntryRow({ entry: e, divider, onRemove }) {
   return (
-    <Box
-      sx={{
-        px: 2,
-        py: 1.5,
-        borderRadius: 2,
-        bgcolor: short ? 'var(--err-bg)' : 'var(--card2)',
-        border: '1px solid',
-        borderColor: short ? 'error.main' : 'divider',
-      }}
+    <Stack
+      direction="row"
+      spacing={1.5}
+      alignItems="center"
+      sx={{ px: 2, py: 1.25, borderTop: divider ? '1px solid' : 'none', borderColor: 'divider', '&:hover': { bgcolor: 'var(--card2)' } }}
     >
-      {failed ? (
-        <Typography variant="caption" color="text.secondary">
-          Couldn&apos;t load receipts for this fund, so the available balance can&apos;t be shown.
+      <Box sx={{ width: 4, alignSelf: 'stretch', borderRadius: 2, bgcolor: 'primary.main', opacity: 0.7, flexShrink: 0 }} />
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Link
+          component={RouterLink}
+          to={`/journal-entries/${e.id}`}
+          target="_blank"
+          rel="noopener"
+          underline="hover"
+          sx={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 13.5 }}
+        >
+          {e.id}
+        </Link>
+        <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+          {[formatDate(e.date), e.tallyVoucherNo ? `Tally ${e.tallyVoucherType ? `${e.tallyVoucherType} ` : ''}#${e.tallyVoucherNo}` : null, e.remarks]
+            .filter(Boolean)
+            .join(' · ')}
         </Typography>
-      ) : (
-        <>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(6, minmax(0, 1fr))' }, gap: 2 }}>
-            <Figure label="Grant total" value={loading ? '…' : balance.total != null ? formatInrExact(balance.total) : '—'} />
-            <Figure label="Received" value={money(balance.received)} color="success.main" />
-            <Figure label="Debited" value={balance.debited ? `− ${money(balance.debited)}` : money(0)} color={balance.debited ? 'error.main' : undefined} />
-            <Figure label="Received via credit notes" value={money(balance.credited)} color={balance.credited ? 'success.main' : undefined} />
-            <Figure label="Balance available" strong value={money(balance.available)} color={balance.available < 0 ? 'error.main' : 'text.primary'} />
-            <Figure label="After this debit" strong value={money(after)} color={short ? 'error.main' : 'text.primary'} />
-          </Box>
-          {balance.total ? (
-            <Box sx={{ mt: 1.25, height: 6, borderRadius: 3, bgcolor: 'var(--line2)', overflow: 'hidden' }}>
-              <Box sx={{ height: '100%', width: `${received}%`, bgcolor: 'success.main', borderRadius: 3 }} />
-            </Box>
+      </Box>
+      <Typography variant="body2" sx={{ ...MONEY_SX, fontWeight: 700, flexShrink: 0 }}>
+        {formatInrExact(e.amount)}
+      </Typography>
+      <Tooltip title="Remove">
+        <IconButton size="small" onClick={() => onRemove(e.id)} aria-label={`Remove ${e.id}`}>
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+    </Stack>
+  );
+}
+
+/**
+ * The journal entries picked, with their total. When they differ in outflow line, payee,
+ * donor or fund they are shown under the debit note each one will go on.
+ */
+function JournalEntryList({ notes, onRemove }) {
+  const multi = notes.length > 1;
+  const entries = notes.flatMap((n) => n.entries);
+  return (
+    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+      {notes.map((n, gi) => (
+        <Box key={n.key} sx={{ borderTop: gi ? '1px solid' : 'none', borderColor: 'divider' }}>
+          {multi ? (
+            <Stack
+              direction="row"
+              spacing={1.25}
+              alignItems="center"
+              sx={{ px: 2, py: 0.875, bgcolor: 'var(--card2)', borderBottom: '1px solid', borderColor: 'divider' }}
+            >
+              <Typography sx={{ ...CAPS_SX, flexShrink: 0 }}>Debit note {gi + 1}</Typography>
+              <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
+                <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                  {n.first.outflowLineId}
+                </Box>
+                {' · '}
+                {[n.first.payee?.name, n.first.fundProfile?.name || 'No fund'].filter(Boolean).join(' · ')}
+              </Typography>
+              <Typography variant="caption" sx={{ ...MONEY_SX, fontWeight: 700, mr: 5, flexShrink: 0 }}>
+                {formatInrExact(n.total)}
+              </Typography>
+            </Stack>
           ) : null}
-          <Typography variant="caption" color={short ? 'error.main' : 'text.secondary'} sx={{ display: 'block', mt: 0.75 }}>
-            {short
-              ? `This note is ${formatInrExact(-after)} more than the fund has available.`
-              : !balance.hasReceipts
-                ? balance.hasTranches
-                  ? 'Nothing received on this fund yet.'
-                  : 'This fund profile has no tranche plan and no receipts yet.'
-                : balance.total
-                  ? `${Math.round(received)}% of the grant received so far.`
-                  : 'No grant agreement yet — balance is based on receipts only.'}
-          </Typography>
-        </>
-      )}
+          {n.entries.map((e, i) => (
+            <JournalEntryRow key={e.id} entry={e} divider={i > 0} onRemove={onRemove} />
+          ))}
+        </Box>
+      ))}
+      <Stack direction="row" alignItems="center" sx={{ px: 2, py: 1, bgcolor: 'var(--card2)', borderTop: '1px solid', borderColor: 'divider' }}>
+        <Typography sx={{ ...CAPS_SX, flex: 1 }}>
+          {entries.length === 1 ? '1 journal entry' : `${entries.length} journal entries`}
+          {multi ? ` · ${notes.length} debit notes` : ''}
+        </Typography>
+        <Typography variant="body2" sx={{ ...MONEY_SX, fontWeight: 700, mr: 5 }}>
+          {formatInrExact(journalTotal(entries))}
+        </Typography>
+      </Stack>
     </Box>
+  );
+}
+
+/** When several debit notes will be issued: each one's outflow line and its budget before and after. */
+function NotesBudgetTable({ notes }) {
+  const money = (v) => (v < 0 ? `−${formatInrExact(-v)}` : formatInrExact(v));
+  return (
+    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 2fr) repeat(3, minmax(0, 1fr))',
+          gap: 1.5,
+          px: 2,
+          py: 0.875,
+          bgcolor: 'var(--card2)',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        <Typography sx={CAPS_SX}>Outflow line</Typography>
+        <Typography sx={{ ...CAPS_SX, textAlign: 'right' }}>Remaining</Typography>
+        <Typography sx={{ ...CAPS_SX, textAlign: 'right' }}>This note</Typography>
+        <Typography sx={{ ...CAPS_SX, textAlign: 'right' }}>After</Typography>
+      </Box>
+      {notes.map((n, i) => (
+        <Box
+          key={n.key}
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 2fr) repeat(3, minmax(0, 1fr))',
+            gap: 1.5,
+            px: 2,
+            py: 1,
+            alignItems: 'center',
+            borderTop: i ? '1px solid' : 'none',
+            borderColor: 'divider',
+            bgcolor: n.over ? 'var(--warn-bg)' : undefined,
+          }}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" noWrap sx={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 12.5 }}>
+              {n.first.outflowLineId}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+              Note {i + 1} · {n.line?.line || n.first.lineDescription || 'Line not found'}
+            </Typography>
+          </Box>
+          <Typography variant="body2" sx={{ ...MONEY_SX, textAlign: 'right' }}>
+            {n.line ? money(n.remainingBefore) : '—'}
+          </Typography>
+          <Typography variant="body2" sx={{ ...MONEY_SX, textAlign: 'right', color: 'error.main' }}>
+            + {formatInrExact(n.total)}
+          </Typography>
+          <Typography variant="body2" sx={{ ...MONEY_SX, textAlign: 'right', fontWeight: 700, color: n.over ? 'error.main' : 'success.main' }}>
+            {n.line ? money(n.remainingAfter) : '—'}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+/** Shown before any journal entry is picked: what picking one fills in. */
+function JournalEmptyHint() {
+  return (
+    <Box sx={{ px: 2.5, py: 2, borderRadius: 2, border: '1px dashed', borderColor: 'divider', bgcolor: 'var(--card2)' }}>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        Start by picking the journal entries this payment settles
+      </Typography>
+      <Typography variant="caption" color="text.secondary">
+        Only entries in the book above are listed, and any of them can be picked together. Entries with a different outflow line, payee, donor or fund go on a
+        debit note of their own.
+      </Typography>
+    </Box>
+  );
+}
+
+/** Right-hand panel: what the note will record, and what's still needed before it can be issued. */
+function NoteSummary({ notes, entry, line, date, book, paymentMode, group, checklist, submitted }) {
+  const multi = notes.length > 1;
+  const done = checklist.filter((c) => c.done).length;
+  const empty = (
+    <Typography variant="body2" color="text.disabled">
+      —
+    </Typography>
+  );
+  return (
+    <Card variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+      <Box sx={{ px: 2.5, py: 1.75, bgcolor: 'var(--card2)', borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Typography sx={CAPS_SX}>{multi ? `Issues ${notes.length} debit notes` : 'This note records'}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.25 }}>
+          {date ? formatDate(date) : 'No date'} · {book || 'No book'}
+        </Typography>
+      </Box>
+      <Stack spacing={1.75} sx={{ px: 2.5, py: 2 }}>
+        {multi ? (
+          <Stack spacing={1}>
+            {notes.map((n, i) => (
+              <Stack key={n.key} direction="row" spacing={1.25} alignItems="flex-start">
+                <Box
+                  sx={{
+                    width: 20,
+                    height: 20,
+                    mt: 0.25,
+                    flexShrink: 0,
+                    borderRadius: '50%',
+                    bgcolor: 'primary.main',
+                    color: 'primary.contrastText',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {i + 1}
+                </Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant="body2" noWrap sx={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 12.5 }}>
+                    {n.first.outflowLineId}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                    {[n.first.payee?.name, n.first.donor?.name, n.first.fundProfile?.name || 'No fund'].filter(Boolean).join(' · ')}
+                  </Typography>
+                </Box>
+                <Typography variant="body2" sx={{ ...MONEY_SX, fontWeight: 700, flexShrink: 0 }}>
+                  {formatInrExact(n.total)}
+                </Typography>
+              </Stack>
+            ))}
+          </Stack>
+        ) : null}
+        {multi ? null : (
+          <>
+            <Fact label="Outflow line">
+              {line ? (
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 12.5 }} noWrap>
+                    {line.id}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }} title={line.line}>
+                    {line.line}
+                  </Typography>
+                </Box>
+              ) : (
+                empty
+              )}
+            </Fact>
+            <Fact label="Payee">
+              {entry?.payee ? (
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={entry.payee.name}>
+                    {entry.payee.name}
+                  </Typography>
+                  {payeeCategoryLabel(entry.payeeCategory) ? (
+                    <Typography variant="caption" color="text.secondary">
+                      {payeeCategoryLabel(entry.payeeCategory)}
+                    </Typography>
+                  ) : null}
+                </Box>
+              ) : (
+                empty
+              )}
+            </Fact>
+          </>
+        )}
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 1.75 }}>
+          {multi ? null : (
+            <>
+              <Fact label="Donor">{entry?.donor?.name || empty}</Fact>
+              <Fact label="Fund profile">{entry ? entry.fundProfile?.name || 'Not charged to a fund' : empty}</Fact>
+            </>
+          )}
+          <Fact label="Payment mode">{paymentMode || 'Not specified'}</Fact>
+          <Fact label="Group">{group || empty}</Fact>
+        </Box>
+      </Stack>
+      <Divider />
+      <Box sx={{ px: 2.5, py: 2 }}>
+        <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
+          <Typography sx={{ ...CAPS_SX, flex: 1 }}>Before you issue</Typography>
+          <Typography variant="caption" sx={{ fontWeight: 700, color: done === checklist.length ? 'success.main' : 'text.secondary' }}>
+            {done} of {checklist.length}
+          </Typography>
+        </Stack>
+        <Box sx={{ height: 4, borderRadius: 2, bgcolor: 'var(--line2)', overflow: 'hidden', mb: 1.5 }}>
+          <Box
+            sx={{
+              height: '100%',
+              width: `${(done / checklist.length) * 100}%`,
+              bgcolor: done === checklist.length ? 'success.main' : 'primary.main',
+              transition: 'width .25s ease',
+            }}
+          />
+        </Box>
+        <Stack spacing={0.75}>
+          {checklist.map((c) => (
+            <Stack key={c.key} direction="row" spacing={1} alignItems="center">
+              {c.done ? (
+                <CheckCircleIcon sx={{ fontSize: 17, color: 'success.main' }} />
+              ) : (
+                <RadioButtonUncheckedIcon sx={{ fontSize: 17, color: submitted ? 'error.main' : 'text.disabled' }} />
+              )}
+              <Typography
+                variant="body2"
+                sx={{ fontSize: 13, color: c.done ? 'text.secondary' : submitted ? 'error.main' : 'text.primary', fontWeight: c.done ? 400 : 600 }}
+              >
+                {c.label}
+              </Typography>
+            </Stack>
+          ))}
+        </Stack>
+      </Box>
+    </Card>
   );
 }
 
@@ -170,10 +409,12 @@ function BudgetStrip({ line, spentBefore, thisNote, remainingAfter }) {
         borderColor: over ? 'warning.main' : 'divider',
       }}
     >
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ xs: 1.25, md: 3 }} alignItems={{ md: 'center' }}>
+      <Stack spacing={1.25}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
           <StatusChip label={BUDGET_TYPE[line.budgetType]} tone={BUDGET_TYPE_TONE[line.budgetType]} />
-          <Typography variant="caption" color="text.secondary">{line.scope} · due {formatDate(line.expectedDate)}</Typography>
+          <Typography variant="caption" color="text.secondary">
+            {line.scope} · due {formatDate(line.expectedDate)}
+          </Typography>
         </Stack>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 2, flex: 1 }}>
           <Figure label="Budgeted" value={formatInrExact(budget)} />
@@ -220,15 +461,17 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const createNote = useCreateDebitNote();
+  const queryClient = useQueryClient();
+  const [issuing, setIssuing] = useState(false);
   const debitTotals = useMemo(() => debitTotalsByLine(allNotes), [allNotes]);
-  const [form, setForm] = useState(() => initialForm(lines.find((l) => l.id === searchParams.get('line')) || null));
+  const [form, setForm] = useState(initialForm);
+  const fileInputRef = useRef(null);
   const [submitted, setSubmitted] = useState(false);
   // Fields the user has left — their errors show straight away, before submit.
   const [touched, setTouched] = useState({});
   const touch = (field) => () => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
   const [saveError, setSaveError] = useState(null);
   const [fileError, setFileError] = useState(null);
-  const [suggestOpen, setSuggestOpen] = useState(false);
 
   const setValue = (field, value) => setForm((f) => ({ ...f, [field]: value }));
   const set = (field) => (e) => setValue(field, e.target.value);
@@ -239,21 +482,14 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
     () => (paymentModesQuery.data || []).filter((m) => m.status === 'ACTIVE').map((m) => ({ value: m.id, label: m.name })),
     [paymentModesQuery.data],
   );
+  // No payment mode picked: the "Not specified" master when there is one, else just its name.
+  const notSpecifiedMaster = notSpecifiedMode(paymentModesQuery.data);
+  const notSpecifiedRef = notSpecifiedMaster ? { id: notSpecifiedMaster.id, name: notSpecifiedMaster.name } : { id: null, name: NOT_SPECIFIED };
 
   const groupsQuery = usePaymentTypeGroups();
   const groupOptions = useMemo(
     () => (groupsQuery.data || []).filter((g) => g.status === 'ACTIVE').map((g) => ({ value: g.id, label: g.name })),
     [groupsQuery.data],
-  );
-
-  // Ledger cascades from the selected Group.
-  const ledgersQuery = usePaymentTypeLedgers();
-  const ledgerOptions = useMemo(
-    () =>
-      (ledgersQuery.data || [])
-        .filter((l) => l.status === 'ACTIVE' && l.groupId === form.groupId)
-        .map((l) => ({ value: l.id, label: l.name })),
-    [ledgersQuery.data, form.groupId],
   );
 
   // Each bank account is booked LC or FC — only offer accounts matching the note's Book.
@@ -266,46 +502,29 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
     [bankDetailsQuery.data, form.book],
   );
 
-  // Payees are the active Employee Master / Vendor Register records (server-backed).
-  // An employee on notice is still on the payroll, so can still be paid.
-  const employeesQuery = useEmployees();
-  const vendorsQuery = useVendors();
-  const payeeQuery = form.payeeCategory === 'EMPLOYEE' ? employeesQuery : vendorsQuery;
-  const payeeOptions = useMemo(() => {
-    if (form.payeeCategory === 'EMPLOYEE') {
-      return (employeesQuery.data || [])
-        .filter((e) => PAYABLE_EMPLOYEE_STATUSES.includes(e.status))
-        .map((e) => ({ value: e.id, name: e.name, label: e.empId ? `${e.name} (${e.empId})` : e.name }));
-    }
-    if (form.payeeCategory === 'VENDOR') {
-      return (vendorsQuery.data || [])
-        .filter((v) => v.status === 'Active')
-        .map((v) => ({ value: v.id, name: v.legalName, label: v.vendorCode ? `${v.legalName} (${v.vendorCode})` : v.legalName }));
-    }
-    return [];
-  }, [form.payeeCategory, employeesQuery.data, vendorsQuery.data]);
-  const payeeNoun = form.payeeCategory === 'EMPLOYEE' ? 'employees' : 'vendors';
-
-  // ── Fund & Grant (server-backed donor-management data) ──
-  // A donor is booked LC or FC — only offer donors booked the same as the note.
-  const donorsQuery = useDonors();
-  const donors = useMemo(() => donorsQuery.data || [], [donorsQuery.data]);
-  const donorOptions = useMemo(
-    () => donors.filter((d) => donorBook(d) === form.book).map((d) => ({ value: d.id, label: d.donorName })),
-    [donors, form.book],
+  // ── Journal entry (saved in this browser) ──
+  // Posted entries not already mapped to a debit note (a mapped note carries the code in its reference).
+  // From an outflow line's page (?line=…), only that line's entries are offered.
+  const journalQuery = useJournalEntries();
+  const lineFilter = searchParams.get('line');
+  const journals = useMemo(
+    () => form.journalCodes.map((code) => (journalQuery.data || []).find((e) => e.id === code)).filter(Boolean),
+    [form.journalCodes, journalQuery.data],
   );
-
-  // The donor's funding records; the chosen one's terms and agreement come from GET /funding/{id}.
-  const fundProfilesQuery = useDonorFunding(form.donorId || undefined);
-  const fundOptions = useMemo(
-    () =>
-      (fundProfilesQuery.data || [])
-        .filter((r) => r.profileId != null)
-        .map((r) => ({
-          value: r.profileId,
-          label: [r.profileCode, r.title || (r.classCode ? `Class ${r.classCode}` : 'Fund profile')].filter(Boolean).join(' · '),
-        })),
-    [fundProfilesQuery.data],
+  // Any entries in the Book can be picked together; each group sharing outflow line, payee, donor and fund
+  // becomes its own debit note. With one group, the first entry gives the note its line, payee, donor and fund.
+  const journal = journals[0] || null;
+  const journalOptions = useMemo(() => {
+    const mapped = mappedJournalCodes(allNotes);
+    return (journalQuery.data || []).filter(
+      (e) => e.status === JOURNAL_STATUS.POSTED && e.book === form.book && !mapped.has(e.id) && (!lineFilter || e.outflowLineId === lineFilter),
+    );
+  }, [journalQuery.data, allNotes, lineFilter, form.book]);
+  const journalLimitReached = journals.length >= MAX_MAPPED_JOURNALS;
+  // Grouped by outflow line in the list, so sorted by line, then code.
+  const sortedJournalOptions = useMemo(
+    () => [...journalOptions].sort((a, b) => String(a.outflowLineId).localeCompare(String(b.outflowLineId)) || a.id.localeCompare(b.id)),
+    [journalOptions],
   );
 
   // A fund profile backs at most one grant agreement — shown read-only, not picked.
@@ -332,21 +551,36 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
       })
     : null;
 
-
   // ── Validation ──────────────────────────────────────────────────────────
   const amount = Number(form.amount);
   const spentNow = form.line ? rowSpent(form.line, debitTotals) : 0;
   const thisNote = amount > 0 ? amount : 0;
   const remainingAfter = form.line ? rowRemaining(form.line, debitTotals) - thisNote : 0;
-  // Reason is only asked for when this note takes the line over budget.
-  const isOverBudget = Boolean(form.line) && remainingAfter < 0;
-  // Over-budget reasons come from Masters → Over-budget reasons (active ones).
-  const reasons = useActiveOverBudgetReasons().data || [];
+  // The debit notes Issue creates: one per group of entries sharing outflow line, payee, donor and fund.
+  // Notes on the same line use its remaining budget in turn.
+  const notes = useMemo(() => {
+    const used = new Map();
+    return splitIntoNotes(journals).map((n) => {
+      const line = lines.find((l) => l.id === n.first.outflowLineId) || null;
+      const remainingBefore = line ? rowRemaining(line, debitTotals) - (used.get(line.id) || 0) : 0;
+      if (line) used.set(line.id, (used.get(line.id) || 0) + n.total);
+      return { ...n, line, remainingBefore, remainingAfter: remainingBefore - n.total, over: Boolean(line) && remainingBefore - n.total < 0 };
+    });
+  }, [journals, lines, debitTotals]);
+  const multi = notes.length > 1;
+  const overCount = notes.filter((n) => n.over).length;
+  // A note that takes its line over budget needs a reason (the server requires one). It isn't picked
+  // here: it comes from the note's journal entries, which record it when they are entered over budget.
+  const isOverBudget = multi ? overCount > 0 : Boolean(form.line) && remainingAfter < 0;
+  const reasonOf = (entries) => entries.find((e) => e.overBudgetReason)?.overBudgetReason || null;
+  const overNotes = multi ? notes.filter((n) => n.over) : isOverBudget && notes.length ? [notes[0]] : [];
+  const noReason = overNotes.find((n) => !reasonOf(n.entries));
   // A debit charged to a fund can't be for more than the fund has available (the server checks the same).
-  const fundAvailable =
-    grantBalance && !inflowLinesQuery.isLoading && !inflowLinesQuery.isError ? Math.max(grantBalance.available, 0) : null;
-  const amountError =
-    amount > 0
+  const fundAvailable = grantBalance && !inflowLinesQuery.isLoading && !inflowLinesQuery.isError ? Math.max(grantBalance.available, 0) : null;
+  // With several notes each amount is its entries' total, so the amount isn't edited (the server checks fund balances).
+  const amountError = multi
+    ? null
+    : amount > 0
       ? fundAvailable != null && amount > fundAvailable
         ? fundAvailable > 0
           ? `Only ${formatInrExact(fundAvailable)} available on this fund`
@@ -358,47 +592,73 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
   const errors = {
     date: form.date ? null : 'Required',
     book: form.book ? null : 'Required',
-    line: form.line ? null : 'Select an outflow line',
+    journalCodes: !form.journalCodes.length
+      ? 'Select at least one journal entry'
+      : notes.find((n) => !n.line)
+        ? `The outflow line of ${notes.find((n) => !n.line).first.id} no longer exists`
+        : null,
     amount: amountError,
-    reason: !isOverBudget || form.reason ? null : 'Over budget — select why',
-    // Donor / fund are optional, but a donor picked needs its fund profile.
-    fundId: form.fundId || !form.donorId ? null : 'Select the fund profile for this donor',
-    payeeCategory: form.payeeCategory ? null : 'Required',
-    payeeId: form.payeeId ? null : 'Select a payee',
-    paymentModeId: form.paymentModeId ? null : 'Select a payment mode',
+    reason: noReason ? `${noReason.first.outflowLineId} goes over budget, but none of its journal entries has an over-budget reason` : null,
+    // The payee comes from the journal entry too (the server requires one).
+    payee: notes.find((n) => !n.first.payee) ? `${notes.find((n) => !n.first.payee).first.id} has no payee` : null,
     groupId: form.groupId ? null : 'Select a group',
   };
   const isValid = Object.values(errors).every((e) => !e);
   const show = (field) => (submitted || touched[field] ? errors[field] : null);
-  const missing = Object.keys(errors).filter((k) => errors[k]).map((k) => FIELD_LABELS[k]);
+  const missing = Object.keys(errors)
+    .filter((k) => errors[k])
+    .map((k) => FIELD_LABELS[k]);
+  // The summary panel's checklist: required fields in page order (payee only when the entry lacks one).
+  const checklist = ['book', 'journalCodes', 'date', 'amount', ...(isOverBudget ? ['reason'] : []), ...(errors.payee ? ['payee'] : []), 'groupId'].map(
+    (key) => ({ key, label: FIELD_LABELS[key], done: !errors[key] }),
+  );
 
   // ── Handlers ────────────────────────────────────────────────────────────
-  // A new line may change the Book, which clears the book-bound picks (bank account, donor, fund).
-  const handleLineChange = (line) =>
+  /**
+   * Mapping journal entries sets the outflow line, donor, fund and payee they share (not editable here)
+   * and the Book; the amount fills in as their total and the group as the first entry's — those two can
+   * still be changed.
+   */
+  const handleJournalChange = (entries) =>
     setForm((f) => {
-      const book = line?.book || f.book;
-      const bookChanged = book !== f.book;
+      const picked = (entries || []).slice(0, MAX_MAPPED_JOURNALS);
+      if (!picked.length) return { ...f, journalCodes: [], line: null, donorId: '', fundId: '', amount: '' };
+      const [first] = picked;
+      const single = splitIntoNotes(picked).length === 1;
+      const groupKnown = first.group && (groupsQuery.data || []).some((g) => g.id === first.group.id && g.status === 'ACTIVE');
       return {
         ...f,
-        line,
-        book,
-        bankAccountId: bookChanged ? '' : f.bankAccountId,
-        donorId: bookChanged ? '' : f.donorId,
-        fundId: bookChanged ? '' : f.fundId,
+        journalCodes: picked.map((e) => e.id),
+        line: single ? lines.find((l) => l.id === first.outflowLineId) || null : null,
+        donorId: single ? (first.donor?.id ?? '') : '',
+        fundId: single ? (first.fundProfile?.id ?? '') : '',
+        amount: String(journalTotal(picked)),
+        groupId: f.journalCodes.length && f.groupId ? f.groupId : groupKnown ? first.group.id : f.groupId,
       };
     });
+  // The Book is picked first and filters the journal entries; changing it drops entries picked in the old book.
   const handleBookChange = (opt) =>
-    setForm((f) => ({ ...f, book: opt?.value || '', bankAccountId: '', donorId: '', fundId: '' }));
-  const handleDonorChange = (opt) => setForm((f) => ({ ...f, donorId: opt?.value || '', fundId: '' }));
-  const handleFundChange = (opt) => setForm((f) => ({ ...f, fundId: opt?.value || '' }));
-  // A picked suggestion fills Donor → Fund profile; the grant follows from the fund as usual.
-  const handleSuggestionPick = (s) => setForm((f) => ({ ...f, donorId: s.donorId, fundId: s.fundProfileId }));
-  const handleCategoryChange = (opt) => setForm((f) => ({ ...f, payeeCategory: opt?.value || '', payeeId: '' }));
-  const handleGroupChange = (opt) => setForm((f) => ({ ...f, groupId: opt?.value || '', ledgerId: '' }));
+    setForm((f) => {
+      const book = opt?.value || '';
+      if (book === f.book) return f;
+      const cleared = f.journalCodes.length ? { journalCodes: [], line: null, donorId: '', fundId: '', amount: '' } : {};
+      return { ...f, ...cleared, book, bankAccountId: '' };
+    });
+  const handleGroupChange = (opt) => setForm((f) => ({ ...f, groupId: opt?.value || '' }));
+  const removeJournal = (code) => handleJournalChange(journals.filter((e) => e.id !== code));
 
+  const [dragOver, setDragOver] = useState(false);
   const handleFileChange = (e) => {
     const file = e.target.files?.[0] || null;
     e.target.value = ''; // allow re-picking the same file after removing it
+    acceptFile(file);
+  };
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    acceptFile(e.dataTransfer.files?.[0] || null);
+  };
+  const acceptFile = (file) => {
     if (!file) return;
     if (file.size > ATTACHMENT_MAX_BYTES) {
       setFileError(`File is larger than ${MAX_MB} MB`);
@@ -416,50 +676,78 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    // The grant on a fund profile, for notes other than the form's own fund (fetched once, then cached).
+    const grantFor = async (fundId) => {
+      if (fundId == null || fundId === '') return null;
+      const data = await queryClient.fetchQuery({ queryKey: queryKeys.funding.detail(fundId), queryFn: () => fundingService.get(fundId) });
+      return data?.grant || null;
+    };
+    const toInput = (n, index, grant) => ({
+      outflowLineId: n.line.id,
+      date: form.date,
+      // One note: the amount as entered. Several: each note is its own entries' total.
+      amount: multi ? n.total : amount,
+      overBudgetReasonId: (multi ? n.over : isOverBudget) ? (reasonOf(n.entries)?.id ?? null) : null, // from the journal entries
+      book: form.book,
+      // Outflow line, payee, donor and fund come from the note's journal entries.
+      payeeCategory: n.first.payeeCategory || null,
+      payee: n.first.payee || null,
+      // Optional here; the server needs a name, so a note without one is saved as "Not specified".
+      paymentMode: snapshot(paymentModeOptions, form.paymentModeId) || notSpecifiedRef,
+      bankAccount: snapshot(bankAccountOptions, form.bankAccountId),
+      group: snapshot(groupOptions, form.groupId),
+      ledger: null,
+      donor: n.first.donor || null,
+      fundProfile: n.first.fundProfile || null,
+      grant: grant ? { id: grant.id, name: grant.agreementName || 'Grant agreement' } : null,
+      // The journal entries' codes are the note's reference: it links them without a server change.
+      reference: n.entries.map((e) => e.id).join(', '),
+      // A Tally voucher can be on one debit note only, so it goes on the first.
+      tallyVoucherType: index === 0 ? form.tallyVoucherType : '',
+      tallyVoucherNo: index === 0 ? form.tallyVoucherNo : '',
+      remarks: form.remarks,
+      // Only the file name is saved for now — there's no file upload service yet.
+      attachment: form.file ? { name: form.file.name } : null,
+    });
+
+    const issued = [];
+    setIssuing(true);
     try {
-      const note = await createNote.mutateAsync({
-        actor: user?.name || 'You',
-        input: {
-          outflowLineId: form.line.id,
-          date: form.date,
-          amount,
-          overBudgetReasonId: isOverBudget ? form.reason : null, // drop a stale pick if the amount came back within budget
-          book: form.book,
-          payeeCategory: form.payeeCategory,
-          payee: snapshot(payeeOptions, form.payeeId),
-          paymentMode: snapshot(paymentModeOptions, form.paymentModeId),
-          bankAccount: snapshot(bankAccountOptions, form.bankAccountId),
-          group: snapshot(groupOptions, form.groupId),
-          ledger: snapshot(ledgerOptions, form.ledgerId),
-          donor: snapshot(donorOptions, form.donorId),
-          fundProfile: snapshot(fundOptions, form.fundId),
-          grant: assignedGrant ? { id: assignedGrant.id, name: assignedGrant.agreementName || 'Grant agreement' } : null,
-          reference: form.reference,
-          tallyVoucherType: form.tallyVoucherType,
-          tallyVoucherNo: form.tallyVoucherNo,
-          remarks: form.remarks,
-          // Only the file name is saved for now — there's no file upload service yet.
-          attachment: form.file ? { name: form.file.name } : null,
-        },
-      });
-      navigate(`/debit-notes/${note.id}`, { state: { justIssued: true } });
+      for (const [index, n] of notes.entries()) {
+        const grant = multi ? await grantFor(n.first.fundProfile?.id) : assignedGrant;
+        const note = await createNote.mutateAsync({ actor: user?.name || 'You', input: toInput(n, index, grant) });
+        issued.push({ note, n });
+      }
+      if (issued.length === 1) navigate(`/debit-notes/${issued[0].note.id}`, { state: { justIssued: true } });
+      else navigate('/debit-notes');
     } catch (err) {
       // Server rule failures (e.g. an over-budget note without a reason) come back readable.
       const fieldMessage = err.fieldErrors ? Object.values(err.fieldErrors).find(Boolean) : null;
-      setSaveError(fieldMessage || err.message || 'Could not issue the debit note.');
+      const message = fieldMessage || err.message || 'Could not issue the debit note.';
+      if (issued.length) {
+        // Notes already issued keep their entries; leave only the rest on the form to try again.
+        const done = new Set(issued.flatMap((x) => x.n.entries.map((e) => e.id)));
+        handleJournalChange(journals.filter((e) => !done.has(e.id)));
+        setSaveError(
+          `Issued ${issued.map((x) => x.note.id).join(', ')}. The next debit note was not issued: ${message} Its journal entries are still on the form.`,
+        );
+      } else {
+        setSaveError(message);
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setIssuing(false);
     }
   };
 
   const backTo = searchParams.get('line') ? `/outflow-budget/${searchParams.get('line')}` : '/debit-notes';
-  const mastersFailed =
-    paymentModesQuery.isError || groupsQuery.isError || bankDetailsQuery.isError || donorsQuery.isError || employeesQuery.isError || vendorsQuery.isError;
+  const mastersFailed = paymentModesQuery.isError || groupsQuery.isError || bankDetailsQuery.isError;
 
   return (
     <Box>
       <PageHeader
         title="New Debit Note"
-        subtitle="Record a debit (out) payment against an outflow budget line. It is added to that line's Spent."
+        subtitle="Record a debit (out) payment mapped to journal entries. It is added to the Spent of their outflow line."
         actions={
           <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(backTo)}>
             {searchParams.get('line') ? `Back to ${searchParams.get('line')}` : 'Back to List'}
@@ -469,7 +757,7 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
 
       {mastersFailed ? (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          Could not load employees, vendors, donors, payment modes, groups or bank accounts from the server. Check the connection and reload this page.
+          Could not load payment modes, groups or bank accounts from the server. Check the connection and reload this page.
         </Alert>
       ) : null}
       {submitted && !isValid ? (
@@ -477,405 +765,427 @@ function DebitNoteForm({ lines, allNotes, allCredits }) {
           Still needed: {missing.join(', ')}.
         </Alert>
       ) : null}
-      {saveError ? <Alert severity="error" sx={{ mb: 2 }}>{saveError}</Alert> : null}
+      {saveError ? (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {saveError}
+        </Alert>
+      ) : null}
 
       <form onSubmit={handleSubmit} noValidate>
-        <FormSection
-          color="primary"
-          number="01"
-          icon={CalendarMonthOutlinedIcon}
-          title="Date & Book"
-          description="When the payment went out, and which book it's recorded in."
-        >
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <TextField
-              fullWidth
-              required
-              type="date"
-              label="Date"
-              value={form.date}
-              onChange={set('date')}
-              error={Boolean(show('date'))}
-              helperText={show('date') || ' '}
-              slotProps={{ inputLabel: { shrink: true } }}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <SearchableSelect
-              label="Book *"
-              options={BOOKS}
-              value={BOOKS.find((o) => o.value === form.book) || null}
-              onChange={handleBookChange}
-              error={show('book')}
-            />
-          </Grid>
-        </FormSection>
-
-        <FormSection
-          color="primary"
-          number="02"
-          icon={AccountBalanceWalletOutlinedIcon}
-          title="Budget Line & Amount"
-          description="The outflow line this payment is charged to, and how much went out."
-        >
-          <Grid size={{ xs: 12, md: 8 }}>
-            <Autocomplete
-              options={lines}
-              value={form.line}
-              onChange={(_, line) => handleLineChange(line)}
-              getOptionLabel={(l) => `${l.budgetCode} · ${l.lineCode} · Q${l.quarter} — ${l.line}`}
-              isOptionEqualToValue={(a, b) => a.id === b.id}
-              renderOption={({ key, ...props }, l) => {
-                const left = rowRemaining(l, debitTotals);
-                return (
-                  <Box component="li" key={key} {...props} sx={{ display: 'flex', gap: 1.5 }}>
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        <Box component="span" sx={{ fontFamily: 'monospace', mr: 1 }}>
-                          {l.budgetCode} · {l.lineCode} · Q{l.quarter}
-                        </Box>
-                        {l.line}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {l.scope} · {l.categoryName} · {l.book} · due {formatDate(l.expectedDate)}
+        <Grid container spacing={2.5} alignItems="flex-start">
+          <Grid size={{ xs: 12, lg: 8 }}>
+            <FormSection
+              color="primary"
+              number="01"
+              icon={MenuBookOutlinedIcon}
+              title="Book & Journal Entries"
+              description="Choose the book, then the journal entries this payment settles."
+            >
+              <Grid size={{ xs: 12, sm: 5 }}>
+                <SearchableSelect
+                  label="Book *"
+                  options={BOOKS}
+                  value={BOOKS.find((o) => o.value === form.book) || null}
+                  onChange={handleBookChange}
+                  error={show('book')}
+                  helperText={journals.length ? 'Changing it clears the entries picked' : 'Only entries in this book are listed'}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 7 }}>
+                <Autocomplete
+                  multiple
+                  disableCloseOnSelect
+                  filterSelectedOptions
+                  options={journalLimitReached ? [] : sortedJournalOptions}
+                  groupBy={(e) => e.outflowLineId || 'No outflow line'}
+                  loading={journalQuery.isLoading}
+                  value={journals}
+                  onChange={(_, entries) => handleJournalChange(entries)}
+                  onBlur={touch('journalCodes')}
+                  getOptionLabel={(e) => `${e.id} ${e.outflowLineId || ''} ${e.payee?.name || ''} ${e.lineDescription || ''}`}
+                  isOptionEqualToValue={(a, b) => a.id === b.id}
+                  noOptionsText={
+                    journalLimitReached
+                      ? `A debit note can map at most ${MAX_MAPPED_JOURNALS} journal entries`
+                      : journal
+                        ? `No other unmapped ${form.book} journal entries`
+                        : lineFilter
+                          ? `No unmapped ${form.book} journal entries on ${lineFilter}`
+                          : `No unmapped journal entries in the ${form.book} book`
+                  }
+                  // The picked entries are listed below the field, so no chips inside it.
+                  renderTags={() => null}
+                  renderGroup={(params) => (
+                    <li key={params.key}>
+                      <Box
+                        sx={{
+                          position: 'sticky',
+                          top: -8,
+                          zIndex: 1,
+                          px: 2,
+                          py: 0.75,
+                          bgcolor: 'var(--card2)',
+                          borderBottom: '1px solid',
+                          borderColor: 'divider',
+                        }}
+                      >
+                        <Typography sx={{ ...CAPS_SX, fontFamily: 'monospace', letterSpacing: '0.02em' }}>{params.group}</Typography>
+                      </Box>
+                      <Box component="ul" sx={{ p: 0 }}>
+                        {params.children}
+                      </Box>
+                    </li>
+                  )}
+                  renderOption={({ key, ...props }, e) => (
+                    <Box component="li" key={key} {...props} sx={{ display: 'block !important', py: '8px !important' }}>
+                      <Stack direction="row" spacing={1.25} alignItems="baseline">
+                        <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 700, flexShrink: 0 }}>
+                          {e.id}
+                        </Typography>
+                        <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 500 }}>
+                          {e.payee?.name || 'No payee'}
+                        </Typography>
+                        <Typography variant="body2" sx={{ ...MONEY_SX, fontWeight: 700, flexShrink: 0 }}>
+                          {formatInrExact(e.amount)}
+                        </Typography>
+                      </Stack>
+                      <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
+                        {[formatDate(e.date), e.fundProfile?.name || 'No fund', e.tallyVoucherNo ? `Tally #${e.tallyVoucherNo}` : null]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </Typography>
                     </Box>
-                    <Typography variant="caption" sx={{ ...MONEY_SX, flexShrink: 0, fontWeight: 600, color: left < 0 ? 'error.main' : 'text.secondary' }}>
-                      {left < 0 ? `−${formatInrExact(-left)} over` : `${formatInrExact(left)} left`}
+                  )}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label={journals.length ? `Journal entries · ${journals.length} picked` : 'Journal entries'}
+                      required
+                      placeholder={journals.length ? 'Add more entries' : 'Search JE code, line or payee'}
+                      error={Boolean(show('journalCodes'))}
+                      helperText={
+                        show('journalCodes') ||
+                        (multi
+                          ? `Makes ${notes.length} debit notes — one per line, payee, donor and fund`
+                          : 'A different line, payee, donor or fund makes its own note')
+                      }
+                    />
+                  )}
+                />
+                {journalQuery.isSuccess && !journals.length && !journalOptions.length ? (
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1 }}>
+                    No posted {form.book} journal entries are waiting to be mapped. Try the other book, or{' '}
+                    <Link component={RouterLink} to="/journal-entries/new">
+                      create a journal entry
+                    </Link>
+                    . (Journal entries are saved in this browser only.)
+                  </Typography>
+                ) : null}
+              </Grid>
+              <Grid size={12}>{journals.length ? <JournalEntryList notes={notes} onRemove={removeJournal} /> : <JournalEmptyHint />}</Grid>
+            </FormSection>
+
+            <FormSection
+              color="primary"
+              number="02"
+              icon={PaymentsOutlinedIcon}
+              title="Payment"
+              description="When and how it was paid, and what it does to the budget."
+            >
+              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+                <TextField
+                  fullWidth
+                  required
+                  type="date"
+                  label="Date"
+                  value={form.date}
+                  onChange={set('date')}
+                  error={Boolean(show('date'))}
+                  helperText={show('date') || ' '}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+                <TextField
+                  fullWidth
+                  required
+                  type="number"
+                  label={multi ? 'Total amount' : 'Amount'}
+                  value={form.amount}
+                  onChange={set('amount')}
+                  onBlur={touch('amount')}
+                  disabled={multi}
+                  error={Boolean(show('amount'))}
+                  helperText={show('amount') || (multi ? "Each note is its entries' total" : "Starts as the entries' total")}
+                  slotProps={{
+                    htmlInput: { min: 0, step: 'any' },
+                    input: { startAdornment: <InputAdornment position="start">₹</InputAdornment> },
+                  }}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <SearchableSelect
+                  label="Payment mode"
+                  options={paymentModeOptions}
+                  value={paymentModeOptions.find((o) => o.value === form.paymentModeId) || null}
+                  onChange={(opt) => setValue('paymentModeId', opt?.value || '')}
+                  loading={paymentModesQuery.isLoading}
+                  placeholder="Optional"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <SearchableSelect
+                  label="Bank account"
+                  options={bankAccountOptions}
+                  value={bankAccountOptions.find((o) => o.value === form.bankAccountId) || null}
+                  onChange={(opt) => setValue('bankAccountId', opt?.value || '')}
+                  loading={bankDetailsQuery.isLoading}
+                  disabled={!bankDetailsQuery.isLoading && bankAccountOptions.length === 0}
+                  placeholder={!bankDetailsQuery.isLoading && bankAccountOptions.length === 0 ? `No active ${form.book} accounts` : undefined}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <SearchableSelect
+                  label="Group / payment group *"
+                  options={groupOptions}
+                  value={groupOptions.find((o) => o.value === form.groupId) || null}
+                  onChange={handleGroupChange}
+                  loading={groupsQuery.isLoading}
+                  error={show('groupId')}
+                />
+              </Grid>
+              {overNotes.length ? (
+                <Grid size={12}>
+                  <Box
+                    sx={{
+                      px: 2,
+                      py: 1.25,
+                      borderRadius: 2,
+                      border: '1px solid',
+                      borderColor: noReason ? 'error.main' : 'warning.main',
+                      bgcolor: noReason ? 'var(--err-bg)' : 'var(--warn-bg)',
+                    }}
+                  >
+                    <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                      Over budget — reason from the journal {overNotes.length === 1 && overNotes[0].entries.length === 1 ? 'entry' : 'entries'}
+                    </Typography>
+                    {overNotes.map((n) => {
+                      const reason = reasonOf(n.entries);
+                      const from = n.entries.find((e) => e.overBudgetReason);
+                      return (
+                        <Typography key={n.key} variant="body2" sx={{ color: reason ? 'text.primary' : 'error.main' }}>
+                          <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 12.5 }}>
+                            {n.first.outflowLineId}
+                          </Box>
+                          {reason
+                            ? ` · ${reason.name} (from ${from.id})`
+                            : ` · none of ${n.entries.map((e) => e.id).join(', ')} has a reason. Cancel the entry and record it again with an over-budget reason.`}
+                        </Typography>
+                      );
+                    })}
+                  </Box>
+                </Grid>
+              ) : null}
+              {multi ? (
+                <Grid size={12}>
+                  <NotesBudgetTable notes={notes} />
+                </Grid>
+              ) : null}
+              {form.line ? (
+                <Grid size={12}>
+                  <BudgetStrip line={form.line} spentBefore={spentNow} thisNote={thisNote} remainingAfter={remainingAfter} />
+                </Grid>
+              ) : null}
+              {grantBalance ? (
+                <Grid size={12}>
+                  <FundBalanceStrip
+                    balance={grantBalance}
+                    thisNote={thisNote}
+                    loading={inflowLinesQuery.isLoading || (Boolean(form.fundId) && grantQuery.isLoading)}
+                    failed={inflowLinesQuery.isError}
+                  />
+                </Grid>
+              ) : null}
+            </FormSection>
+
+            <FormSection
+              color="primary"
+              number="03"
+              icon={DescriptionOutlinedIcon}
+              title="Tally, Notes & Attachment"
+              description="All optional: the Tally voucher, remarks and the supporting bill."
+            >
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  fullWidth
+                  label="Tally voucher no."
+                  placeholder="e.g. 118"
+                  value={form.tallyVoucherNo}
+                  onChange={set('tallyVoucherNo')}
+                  error={Boolean(form.tallyVoucherType.trim() && !form.tallyVoucherNo.trim())}
+                  helperText={
+                    form.tallyVoucherType.trim() && !form.tallyVoucherNo.trim()
+                      ? 'Enter the voucher number too'
+                      : multi
+                        ? 'Goes on debit note 1 only'
+                        : 'Optional · one debit note per voucher'
+                  }
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 6 }}>
+                <TextField
+                  fullWidth
+                  label="Tally voucher type"
+                  placeholder="e.g. Payment"
+                  value={form.tallyVoucherType}
+                  onChange={set('tallyVoucherType')}
+                  helperText="If it is already in Tally"
+                />
+              </Grid>
+              <Grid size={{ xs: 12, md: 7 }}>
+                <TextField
+                  fullWidth
+                  multiline
+                  minRows={3}
+                  maxRows={8}
+                  label="Remarks"
+                  placeholder="Anything the approver should know"
+                  value={form.remarks}
+                  onChange={set('remarks')}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, md: 5 }}>
+                {form.file ? (
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    alignItems="center"
+                    sx={{ height: '100%', minHeight: 100, px: 2, borderRadius: 2, border: '1px solid', borderColor: 'success.main', bgcolor: 'var(--ok-bg)' }}
+                  >
+                    <InsertDriveFileOutlinedIcon sx={{ color: 'success.main' }} />
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={form.file.name}>
+                        {form.file.name}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {Math.max(1, Math.round(form.file.size / 1024))} KB · attached
+                      </Typography>
+                    </Box>
+                    <Tooltip title="Remove file">
+                      <IconButton size="small" onClick={() => setValue('file', null)} aria-label="Remove file">
+                        <CloseIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </Stack>
+                ) : (
+                  <Box
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => fileInputRef.current?.click()}
+                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), fileInputRef.current?.click())}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOver(true);
+                    }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={handleDrop}
+                    sx={{
+                      height: '100%',
+                      minHeight: 100,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 0.5,
+                      px: 2,
+                      textAlign: 'center',
+                      cursor: 'pointer',
+                      borderRadius: 2,
+                      border: '1.5px dashed',
+                      borderColor: dragOver ? 'primary.main' : 'divider',
+                      bgcolor: dragOver ? 'var(--info-bg)' : 'var(--card2)',
+                      transition: 'border-color .15s ease, background-color .15s ease',
+                      '&:hover, &:focus-visible': { borderColor: 'primary.main', outline: 'none' },
+                    }}
+                  >
+                    <UploadFileIcon sx={{ color: 'text.secondary' }} />
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      Attach bill / receipt
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      Drop a file here or click · PDF, JPG or PNG, up to {MAX_MB} MB
                     </Typography>
                   </Box>
-                );
-              }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Outflow line"
-                  required
-                  placeholder="Search by line ID or description"
-                  error={Boolean(show('line'))}
-                  helperText={show('line') || ' '}
-                />
-              )}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <TextField
-              fullWidth
-              required
-              type="number"
-              label="Amount"
-              value={form.amount}
-              onChange={set('amount')}
-              onBlur={touch('amount')}
-              error={Boolean(show('amount'))}
-              helperText={show('amount') || ' '}
-              slotProps={{
-                htmlInput: { min: 0, step: 'any' },
-                input: { startAdornment: <InputAdornment position="start">₹</InputAdornment> },
-              }}
-            />
-          </Grid>
-          {isOverBudget ? (
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <TextField
-                select
-                fullWidth
-                required
-                label="Over-budget reason"
-                value={form.reason}
-                onChange={set('reason')}
-                error={Boolean(show('reason'))}
-                helperText={show('reason') || 'This note takes the line over budget'}
-                slotProps={{ formHelperText: { sx: { color: show('reason') ? undefined : 'warning.main' } } }}
-              >
-                {reasons.length ? (
-                  reasons.map((r) => (
-                    <MenuItem key={r.id} value={String(r.id)}>
-                      {r.name}
-                    </MenuItem>
-                  ))
-                ) : (
-                  <MenuItem value="" disabled>
-                    No active reasons — add some in Masters → Over-budget reasons
-                  </MenuItem>
                 )}
-              </TextField>
-            </Grid>
-          ) : null}
-          {form.line ? (
-            <Grid size={12}>
-              <BudgetStrip line={form.line} spentBefore={spentNow} thisNote={thisNote} remainingAfter={remainingAfter} />
-            </Grid>
-          ) : null}
-        </FormSection>
+                <input ref={fileInputRef} type="file" hidden accept={ATTACHMENT_ACCEPT} onChange={handleFileChange} aria-label="Bill or receipt file" />
+                {fileError ? (
+                  <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5 }}>
+                    {fileError}
+                  </Typography>
+                ) : null}
+              </Grid>
+            </FormSection>
 
-        <FormSection
-          color="primary"
-          number="03"
-          icon={VolunteerActivismOutlinedIcon}
-          title="Fund & Grant"
-          description="Optional — charge the payment to the donor fund it came from."
-        >
-          <Grid size={12} sx={{ mb: 0.5 }}>
-            <FundSuggestionBanner
-              line={form.line}
-              amount={thisNote}
-              date={form.date}
-              book={form.book}
-              fundPicked={Boolean(form.fundId)}
-              onUse={handleSuggestionPick}
-              onSeeAll={() => setSuggestOpen(true)}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <SearchableSelect
-              label="Donor"
-              options={donorOptions}
-              value={donorOptions.find((o) => o.value === form.donorId) || null}
-              onChange={handleDonorChange}
-              loading={donorsQuery.isLoading}
-              disabled={!donorsQuery.isLoading && donorOptions.length === 0}
-              placeholder={!donorsQuery.isLoading && donorOptions.length === 0 ? `No ${form.book} donors` : undefined}
-              error={show('donorId')}
-            />
-            {!donorsQuery.isLoading && !donorsQuery.isError && donorOptions.length === 0 ? (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1 }}>
-                {donors.length === 0
-                  ? 'No donors found — add them in Donors Registry.'
-                  : `No ${form.book} donors — change the Book above, or set this donor's book in Donors Registry.`}
-              </Typography>
-            ) : null}
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <SearchableSelect
-              label={form.donorId ? 'Fund profile *' : 'Fund profile'}
-              options={fundOptions}
-              value={fundOptions.find((o) => o.value === form.fundId) || null}
-              onChange={handleFundChange}
-              loading={Boolean(form.donorId) && fundProfilesQuery.isLoading}
-              disabled={!form.donorId || (!fundProfilesQuery.isLoading && fundOptions.length === 0)}
-              placeholder={
-                !form.donorId ? 'Select donor first' : !fundProfilesQuery.isLoading && fundOptions.length === 0 ? 'No fund profiles for this donor' : undefined
-              }
-              error={show('fundId')}
-            />
-            {form.donorId && fundProfilesQuery.isSuccess && fundOptions.length === 0 ? (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1 }}>
-                This donor has no fund profiles — add one from the donor&apos;s page.
-              </Typography>
-            ) : (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1, ...MONEY_SX }}>
-                {/* The fund's grant agreement comes with it (one per fund) — named here, not picked. */}
-                {form.fundId && !grantQuery.isPending ? `${assignedGrant ? 'Grant agreement linked' : 'No grant agreement yet'} · ` : ''}
-                {!grantBalance
-                  ? 'Select a fund to see its available balance'
-                  : inflowLinesQuery.isLoading
-                    ? 'Loading balance…'
-                    : inflowLinesQuery.isError
-                      ? 'Balance not available for this fund profile'
-                      : `Available: ${formatInrExact(grantBalance.available)}${thisNote ? ` → after this debit: ${formatInrExact(grantBalance.available - thisNote)}` : ''}`}
-              </Typography>
-            )}
-          </Grid>
-          {grantBalance ? (
-            <Grid size={12}>
-              <FundBalanceStrip
-                balance={grantBalance}
-                thisNote={thisNote}
-                loading={inflowLinesQuery.isLoading || (Boolean(form.fundId) && grantQuery.isLoading)}
-                failed={inflowLinesQuery.isError}
-              />
-            </Grid>
-          ) : null}
-          <FundSuggestionsDialog
-            open={suggestOpen}
-            onClose={() => setSuggestOpen(false)}
-            onSelect={handleSuggestionPick}
-            line={form.line}
-            amount={thisNote}
-            date={form.date}
-            book={form.book}
-          />
-        </FormSection>
-
-        <FormSection color="primary" number="04" icon={PersonOutlineIcon} title="Party" description="Who the money was paid to.">
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <SearchableSelect
-              label="Payee category *"
-              options={PAYEE_CATEGORIES}
-              value={PAYEE_CATEGORIES.find((o) => o.value === form.payeeCategory) || null}
-              onChange={handleCategoryChange}
-              error={show('payeeCategory')}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 8 }}>
-            <SearchableSelect
-              label="Payee *"
-              options={payeeOptions}
-              value={payeeOptions.find((o) => o.value === form.payeeId) || null}
-              onChange={(opt) => setValue('payeeId', opt?.value || '')}
-              loading={payeeQuery.isLoading}
-              disabled={!form.payeeCategory || (!payeeQuery.isLoading && payeeOptions.length === 0)}
-              placeholder={
-                !form.payeeCategory
-                  ? 'Select a category first'
-                  : !payeeQuery.isLoading && payeeOptions.length === 0
-                    ? `No active ${payeeNoun}`
-                    : undefined
-              }
-              error={show('payeeId')}
-            />
-            {form.payeeCategory && payeeQuery.isSuccess && payeeOptions.length === 0 ? (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1 }}>
-                {form.payeeCategory === 'EMPLOYEE'
-                  ? 'No active employees — add or reactivate them in the Employee Master.'
-                  : 'No active vendors — add or activate them in the Vendor Register.'}
-              </Typography>
-            ) : null}
-          </Grid>
-        </FormSection>
-
-        <FormSection color="primary" number="05" icon={PaymentsOutlinedIcon} title="Payment Details" description="How it was paid and which ledger it books to.">
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <SearchableSelect
-              label="Payment mode *"
-              options={paymentModeOptions}
-              value={paymentModeOptions.find((o) => o.value === form.paymentModeId) || null}
-              onChange={(opt) => setValue('paymentModeId', opt?.value || '')}
-              loading={paymentModesQuery.isLoading}
-              error={show('paymentModeId')}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <SearchableSelect
-              label="Bank account"
-              options={bankAccountOptions}
-              value={bankAccountOptions.find((o) => o.value === form.bankAccountId) || null}
-              onChange={(opt) => setValue('bankAccountId', opt?.value || '')}
-              loading={bankDetailsQuery.isLoading}
-              disabled={!bankDetailsQuery.isLoading && bankAccountOptions.length === 0}
-              placeholder={!bankDetailsQuery.isLoading && bankAccountOptions.length === 0 ? `No active ${form.book} accounts` : undefined}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <TextField
-              fullWidth
-              label="Reference no."
-              placeholder="Bill no. / UTR / Cheque no."
-              value={form.reference}
-              onChange={set('reference')}
-              helperText=" "
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <SearchableSelect
-              label="Group / payment group *"
-              options={groupOptions}
-              value={groupOptions.find((o) => o.value === form.groupId) || null}
-              onChange={handleGroupChange}
-              loading={groupsQuery.isLoading}
-              error={show('groupId')}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <SearchableSelect
-              label="Ledger / payment type"
-              options={ledgerOptions}
-              value={ledgerOptions.find((o) => o.value === form.ledgerId) || null}
-              onChange={(opt) => setValue('ledgerId', opt?.value || '')}
-              disabled={!form.groupId || ledgerOptions.length === 0}
-              placeholder={form.groupId ? undefined : 'Select a group first'}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <TextField
-              fullWidth
-              label="Tally voucher no."
-              placeholder="e.g. 118"
-              value={form.tallyVoucherNo}
-              onChange={set('tallyVoucherNo')}
-              error={Boolean(form.tallyVoucherType.trim() && !form.tallyVoucherNo.trim())}
-              helperText={
-                form.tallyVoucherType.trim() && !form.tallyVoucherNo.trim()
-                  ? 'Enter the voucher number too'
-                  : 'Optional — each Tally voucher can be on one debit note'
-              }
-            />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <TextField
-              fullWidth
-              label="Tally voucher type"
-              placeholder="e.g. Payment"
-              value={form.tallyVoucherType}
-              onChange={set('tallyVoucherType')}
-              helperText="If this payment is already in Tally"
-            />
-          </Grid>
-        </FormSection>
-
-        <FormSection
-          color="primary"
-          number="06"
-          icon={DescriptionOutlinedIcon}
-          title="Notes & Attachment"
-          description={`Optional remarks and the supporting bill (PDF, JPG or PNG, up to ${MAX_MB} MB).`}
-        >
-          <Grid size={{ xs: 12, md: 8 }}>
-            <TextField fullWidth multiline minRows={1} maxRows={4} label="Remarks" value={form.remarks} onChange={set('remarks')} />
-          </Grid>
-          <Grid size={{ xs: 12, md: 4 }} sx={{ display: 'flex', alignItems: 'center' }}>
-            <Stack spacing={0.5} sx={{ width: '100%' }}>
-              {form.file ? (
-                // Attached: a plain chip, so clicking × only removes the file (no picker).
-                <Chip
-                  variant="outlined"
-                  color="success"
-                  icon={<CheckCircleIcon />}
-                  label={`${form.file.name} · ${Math.max(1, Math.round(form.file.size / 1024))} KB`}
-                  onDelete={() => setValue('file', null)}
-                  sx={{ fontWeight: 600, py: 2.5, justifyContent: 'flex-start', maxWidth: '100%' }}
-                />
-              ) : (
-                <Chip
-                  component="label"
-                  clickable
-                  variant="outlined"
-                  icon={<UploadFileIcon />}
-                  label="Attach bill / receipt"
-                  sx={{ fontWeight: 600, py: 2.5, justifyContent: 'flex-start', cursor: 'pointer', maxWidth: '100%' }}
-                >
-                  <input type="file" hidden accept={ATTACHMENT_ACCEPT} onChange={handleFileChange} />
-                </Chip>
-              )}
-              {fileError ? <Typography variant="caption" color="error">{fileError}</Typography> : null}
-            </Stack>
-          </Grid>
-        </FormSection>
-
-        <Stack direction="row" spacing={2} justifyContent="flex-end" alignItems="center" sx={{ mt: 3 }}>
-          {thisNote ? (
-            <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto' }}>
-              Debit note total{' '}
-              <Box component="span" sx={{ ...MONEY_SX, fontWeight: 700, color: 'error.main', fontSize: 16 }}>
-                {formatInrExact(thisNote)}
+            {/* Total + actions, kept in view at the bottom of the screen (as on the credit note form) */}
+            <Card
+              variant="outlined"
+              sx={{
+                position: 'sticky',
+                bottom: 16,
+                zIndex: 2,
+                mt: 0.5,
+                px: { xs: 2, md: 2.5 },
+                py: 1.5,
+                borderRadius: 3,
+                display: 'flex',
+                gap: 2,
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                boxShadow: 'var(--shadow)',
+              }}
+            >
+              <Box sx={{ flex: 1, minWidth: 200 }}>
+                <Typography sx={CAPS_SX}>
+                  {multi ? `${notes.length} debit notes` : 'Debit note'} total · {form.book}
+                  {journals.length ? ` · ${journals.length === 1 ? '1 journal entry' : `${journals.length} journal entries`}` : ''}
+                </Typography>
+                <Typography sx={{ ...MONEY_SX, fontSize: 22, fontWeight: 700, color: thisNote ? 'error.main' : 'text.disabled' }}>
+                  {formatInrExact(thisNote || 0)}
+                </Typography>
               </Box>
-            </Typography>
-          ) : null}
-          <Button variant="outlined" size="large" onClick={() => navigate(backTo)} sx={{ px: 3, fontWeight: 700 }}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            size="large"
-            startIcon={<SaveIcon />}
-            disabled={createNote.isPending}
-            sx={{ px: 4, fontWeight: 700, borderRadius: 2 }}
+              <Button variant="outlined" size="large" onClick={() => navigate(backTo)} sx={{ px: 3, fontWeight: 700 }}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="contained"
+                size="large"
+                startIcon={<SaveIcon />}
+                disabled={issuing}
+                sx={{ px: 4, fontWeight: 700, borderRadius: 2 }}
+              >
+                {issuing ? 'Issuing…' : multi ? `Issue ${notes.length} Debit Notes` : 'Issue Debit Note'}
+              </Button>
+            </Card>
+          </Grid>
+
+          <Grid
+            size={{ xs: 12, lg: 4 }}
+            sx={{ position: { lg: 'sticky' }, top: { lg: 72 }, maxHeight: { lg: 'calc(100vh - 88px)' }, overflowY: { lg: 'auto' } }}
           >
-            {createNote.isPending ? 'Issuing…' : 'Issue Debit Note'}
-          </Button>
-        </Stack>
+            <NoteSummary
+              notes={notes}
+              entry={journal}
+              line={form.line}
+              date={form.date}
+              book={BOOKS.find((o) => o.value === form.book)?.label || form.book}
+              paymentMode={paymentModeOptions.find((o) => o.value === form.paymentModeId)?.label}
+              group={groupOptions.find((o) => o.value === form.groupId)?.label}
+              checklist={checklist}
+              submitted={submitted}
+            />
+          </Grid>
+        </Grid>
       </form>
     </Box>
   );

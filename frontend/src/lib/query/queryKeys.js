@@ -109,6 +109,11 @@ export const queryKeys = {
     list: () => ['creditNotes', 'list'],
     detail: (code) => ['creditNotes', 'detail', String(code)],
   },
+  journalEntries: {
+    all: () => ['journalEntries'],
+    list: () => ['journalEntries', 'list'],
+    detail: (code) => ['journalEntries', 'detail', String(code)],
+  },
   budgets: {
     all: () => ['budgets'],
     list: () => ['budgets', 'list'],

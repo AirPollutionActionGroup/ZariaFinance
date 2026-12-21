@@ -7,6 +7,7 @@ import {
   Card,
   Collapse,
   Grid,
+  Link,
   MenuItem,
   Stack,
   TableCell,
@@ -21,8 +22,10 @@ import AddIcon from '@mui/icons-material/Add';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import TuneIcon from '@mui/icons-material/Tune';
-import { useNavigate } from 'react-router-dom';
-import { DataTable, PageHeader, SearchField, StatusChip } from '../../../shared/components/index.js';
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { DataTable, EmptyState, PageHeader, SearchField, StatusChip } from '../../../shared/components/index.js';
 import { formatInrExact } from '../../../lib/format/currency.js';
 import { formatDate } from '../../../lib/format/date.js';
 import { downloadCsv, toCsv } from '../../../lib/export/csv.js';
@@ -34,6 +37,9 @@ import { BookSplitBar, FigureStrip, FigureTile, MONEY_SX, pct, plural } from '..
 import { summarizeDebitNotes } from '../lib/summarizeDebitNotes.js';
 import { donorsOf, EMPTY_FILTERS, filterDebitNotes, hasActiveFilters } from '../lib/filterDebitNotes.js';
 import { PAYEE_CATEGORIES } from '../constants.js';
+import { journalCodesOf, journalTotal, mappedJournalCodes } from '../lib/journalMapping.js';
+import { useJournalEntries } from '../../journal-entries/hooks/useJournalEntries.js';
+import { JOURNAL_STATUS } from '../../journal-entries/lib/journalStore.js';
 import { useOverBudgetReasons } from '../../masters/hooks/useOverBudgetReasons.js';
 
 const payeeCategoryLabel = (code) => PAYEE_CATEGORIES.find((c) => c.value === code)?.label || '';
@@ -79,6 +85,86 @@ function DebitFigures({ summary, period, filtered, onClearFilters }) {
   );
 }
 
+/**
+ * Posted journal entries that no debit note is mapped to yet — the work still to do.
+ * Shown above the list with a shortcut to raise a note for them.
+ */
+function WaitingForNotes({ entries, onRaise }) {
+  if (!entries.length) return null;
+  const byBook = ['LC', 'FC'].map((book) => ({ book, list: entries.filter((e) => e.book === book) })).filter((b) => b.list.length);
+  return (
+    <Card variant="outlined" sx={{ mb: 2, borderRadius: 3, borderColor: 'warning.main', bgcolor: 'var(--warn-bg)', px: { xs: 2, md: 2.5 }, py: 1.5 }}>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ xs: 1.25, md: 2 }} alignItems={{ md: 'center' }}>
+        <Box
+          sx={{
+            width: 38,
+            height: 38,
+            flexShrink: 0,
+            borderRadius: 2,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            bgcolor: 'warning.main',
+            color: 'warning.contrastText',
+          }}
+        >
+          <MenuBookOutlinedIcon sx={{ fontSize: 20 }} />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+            {plural(entries.length, 'journal entry', 'journal entries')} waiting for a debit note ·{' '}
+            <Box component="span" sx={MONEY_SX}>
+              {formatInrExact(journalTotal(entries))}
+            </Box>
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {byBook.length > 1
+              ? byBook.map((b) => `${b.book} ${plural(b.list.length, 'entry', 'entries')} · ${formatInrExact(journalTotal(b.list))}`).join('  ·  ')
+              : `All in ${byBook[0].book}`}
+            {' · '}oldest from {formatDate(entries.reduce((min, e) => (e.date < min ? e.date : min), entries[0].date))}
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1}>
+          <Button component={RouterLink} to="/journal-entries" color="inherit" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
+            View entries
+          </Button>
+          <Button variant="contained" endIcon={<ArrowForwardIcon />} onClick={onRaise} sx={{ whiteSpace: 'nowrap' }}>
+            Raise debit note
+          </Button>
+        </Stack>
+      </Stack>
+    </Card>
+  );
+}
+
+/** The journal entries a note is mapped to, as links (first two, then "+N"). */
+function JournalCodes({ codes }) {
+  if (!codes.length) return null;
+  const shown = codes.slice(0, 2);
+  return (
+    <Stack direction="row" spacing={0.75} alignItems="center" useFlexGap sx={{ mt: 0.5, flexWrap: 'wrap' }}>
+      <MenuBookOutlinedIcon sx={{ fontSize: 13, color: 'text.secondary' }} />
+      {shown.map((code) => (
+        <Link
+          key={code}
+          component={RouterLink}
+          to={`/journal-entries/${code}`}
+          onClick={(e) => e.stopPropagation()}
+          underline="hover"
+          sx={{ fontFamily: 'monospace', fontSize: 11.5, fontWeight: 600 }}
+        >
+          {code}
+        </Link>
+      ))}
+      {codes.length > shown.length ? (
+        <Typography variant="caption" color="text.secondary" title={codes.slice(2).join(', ')}>
+          +{codes.length - shown.length}
+        </Typography>
+      ) : null}
+    </Stack>
+  );
+}
+
 /** All debit notes — /debit-notes. Every note adds to Spent on the Outflow Budget. */
 export function DebitNotesPage() {
   const navigate = useNavigate();
@@ -87,6 +173,12 @@ export function DebitNotesPage() {
   const linesQuery = useOutflowRows();
   const lines = useMemo(() => linesQuery.data || [], [linesQuery.data]);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  // Posted journal entries (saved in this browser) that no debit note is mapped to yet.
+  const journalQuery = useJournalEntries();
+  const waiting = useMemo(() => {
+    const mapped = mappedJournalCodes(notes);
+    return (journalQuery.data || []).filter((e) => e.status === JOURNAL_STATUS.POSTED && !mapped.has(e.id));
+  }, [journalQuery.data, notes]);
   // Reason filter: every reason in Masters (active or not), plus any name already on a note.
   const reasonsQuery = useOverBudgetReasons('');
   const reasonNames = [...new Set([...(reasonsQuery.data || []).map((r) => r.name), ...(notesQuery.data || []).map((n) => n.reason).filter(Boolean)])].sort();
@@ -103,10 +195,7 @@ export function DebitNotesPage() {
 
   const lineById = useMemo(() => Object.fromEntries(lines.map((l) => [l.id, l])), [lines]);
   const donorOptions = useMemo(() => donorsOf(notes), [notes]);
-  const filtered = useMemo(
-    () => filterDebitNotes(notes, { ...filters, fy: selectedFy }, lineById),
-    [notes, filters, selectedFy, lineById],
-  );
+  const filtered = useMemo(() => filterDebitNotes(notes, { ...filters, fy: selectedFy }, lineById), [notes, filters, selectedFy, lineById]);
   const setFilter = (key) => (value) => setFilters((f) => ({ ...f, [key]: value }));
   const anyFilter = hasActiveFilters(filters) || fyChoice !== null;
   const clearFilters = () => {
@@ -133,7 +222,8 @@ export function DebitNotesPage() {
         { header: 'Payee', value: (n) => n.payee?.name },
         { header: 'Payment mode', value: (n) => n.paymentMode?.name },
         { header: 'Bank account', value: (n) => n.bankAccount?.name },
-        { header: 'Reference', value: (n) => n.reference },
+        { header: 'Journal entries', value: (n) => journalCodesOf(n.reference).join(', ') },
+        { header: 'Reference', value: (n) => (journalCodesOf(n.reference).length ? '' : n.reference) },
         { header: 'Tally voucher type', value: (n) => n.tallyVoucherType },
         { header: 'Tally voucher no.', value: (n) => n.tallyVoucherNo },
         { header: 'Group', value: (n) => n.group?.name },
@@ -158,8 +248,13 @@ export function DebitNotesPage() {
       sortValue: (n) => n.date,
       render: (n) => (
         <Box>
-          <Typography variant="body2" sx={{ fontWeight: 700, fontFamily: 'monospace', fontSize: 12.5 }}>{n.id}</Typography>
-          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{formatDate(n.date)}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700, fontFamily: 'monospace', fontSize: 12.5 }}>
+            {n.id}
+          </Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+            {formatDate(n.date)}
+          </Typography>
+          <JournalCodes codes={journalCodesOf(n.reference)} />
         </Box>
       ),
     },
@@ -169,7 +264,9 @@ export function DebitNotesPage() {
       sortValue: (n) => n.outflowLineId,
       render: (n) => (
         <Box>
-          <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 12.5 }}>{n.outflowLineId}</Typography>
+          <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 600, fontSize: 12.5 }}>
+            {n.outflowLineId}
+          </Typography>
           <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
             {lineById[n.outflowLineId]?.line || n.lineDescription || 'Unknown line'}
           </Typography>
@@ -189,7 +286,12 @@ export function DebitNotesPage() {
         <Box>
           <Typography variant="body2">{n.payee?.name || '—'}</Typography>
           <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
-            {[payeeCategoryLabel(n.payeeCategory), n.paymentMode?.name, n.reference, n.tallyVoucherNo ? `Tally ${[n.tallyVoucherType, n.tallyVoucherNo].filter(Boolean).join(' ')}` : null]
+            {[
+              payeeCategoryLabel(n.payeeCategory),
+              n.paymentMode?.name,
+              journalCodesOf(n.reference).length ? null : n.reference,
+              n.tallyVoucherNo ? `Tally ${[n.tallyVoucherType, n.tallyVoucherNo].filter(Boolean).join(' ')}` : null,
+            ]
               .filter(Boolean)
               .join(' · ')}
           </Typography>
@@ -209,7 +311,9 @@ export function DebitNotesPage() {
             </Typography>
           </Box>
         ) : (
-          <Typography variant="body2" color="text.secondary">Not charged to a fund</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Not charged to a fund
+          </Typography>
         ),
     },
     {
@@ -223,11 +327,7 @@ export function DebitNotesPage() {
       header: 'Amount',
       align: 'right',
       sortValue: (n) => n.amount,
-      render: (n) => (
-        <Box sx={{ ...MONEY_SX, fontWeight: 700, color: 'error.main' }}>
-          {formatInrExact(n.amount)}
-        </Box>
-      ),
+      render: (n) => <Box sx={{ ...MONEY_SX, fontWeight: 700, color: 'error.main' }}>{formatInrExact(n.amount)}</Box>,
     },
   ];
 
@@ -249,9 +349,12 @@ export function DebitNotesPage() {
     <Box sx={{ maxWidth: 1400 }}>
       <PageHeader
         title="Debit Notes"
-        subtitle="Extra money paid out against an outflow budget line — added to Spent, and optionally charged to a donor fund."
+        subtitle="Payments out, each mapped to journal entries and added to Spent on its outflow line — and to a donor fund when charged to one."
         actions={
           <Stack direction="row" spacing={1.5}>
+            <Button color="inherit" onClick={() => navigate('/journal-entries')} sx={{ color: 'text.secondary' }}>
+              Journal entries
+            </Button>
             <Button color="inherit" onClick={() => navigate('/credit-notes')} sx={{ color: 'text.secondary' }}>
               Credit notes
             </Button>
@@ -261,6 +364,8 @@ export function DebitNotesPage() {
           </Stack>
         }
       />
+
+      <WaitingForNotes entries={waiting} onRaise={() => navigate('/debit-notes/new')} />
 
       <DebitFigures
         summary={summary}
@@ -273,7 +378,7 @@ export function DebitNotesPage() {
       <Card variant="outlined" sx={{ mb: 2, borderRadius: 3 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} sx={{ p: 1.5, alignItems: { md: 'center' } }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <SearchField placeholder="Search note, line, payee, fund, reference or Tally no." value={filters.query} onChange={setFilter('query')} />
+            <SearchField placeholder="Search note, JE, payee or Tally no." value={filters.query} onChange={setFilter('query')} />
           </Box>
           <TextField
             select
@@ -293,13 +398,7 @@ export function DebitNotesPage() {
               </MenuItem>
             ))}
           </TextField>
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={filters.book}
-            onChange={(_, value) => value && setFilter('book')(value)}
-            aria-label="Book"
-          >
+          <ToggleButtonGroup exclusive size="small" value={filters.book} onChange={(_, value) => value && setFilter('book')(value)} aria-label="Book">
             {['All', 'LC', 'FC'].map((b) => (
               <ToggleButton key={b} value={b} sx={{ px: 1.75, fontWeight: 600, textTransform: 'none' }}>
                 {b === 'All' ? 'All books' : b}
@@ -393,25 +492,53 @@ export function DebitNotesPage() {
         </Collapse>
       </Card>
 
-      <DataTable
-        columns={columns}
-        rows={filtered}
-        getRowKey={(n) => n.id}
-        isLoading={notesQuery.isPending}
-        error={notesQuery.isError ? notesQuery.error : null}
-        onRetry={notesQuery.refetch}
-        defaultSort={{ key: 'id', direction: 'desc' }}
-        footer={footer}
-        onRowClick={(n) => navigate(`/debit-notes/${n.id}`)}
-        emptyTitle={notes.length ? 'No debit notes match these filters' : 'No debit notes yet'}
-        emptyDescription={
-          !notes.length
-            ? 'Raise a debit note when extra money goes out against an outflow line.'
-            : selectedFy && !hasActiveFilters(filters)
-              ? `Nothing recorded in ${selectedFy.code} — pick another financial year or All financial years.`
-              : 'Try another financial year, widening the date range, or clearing filters.'
-        }
-      />
+      {!notes.length && notesQuery.isSuccess ? (
+        <Card variant="outlined" sx={{ borderRadius: 3 }}>
+          <EmptyState
+            title="No debit notes yet"
+            description={
+              waiting.length
+                ? `Start with the ${plural(waiting.length, 'journal entry', 'journal entries')} waiting above: pick them on a new debit note and it is added to Spent on their outflow line.`
+                : 'Record a journal entry for the payment first, then raise a debit note mapped to it — or import notes from a CSV.'
+            }
+            action={
+              <Stack direction="row" spacing={1.25} justifyContent="center">
+                {waiting.length ? null : (
+                  <Button variant="outlined" startIcon={<MenuBookOutlinedIcon />} onClick={() => navigate('/journal-entries/new')}>
+                    New journal entry
+                  </Button>
+                )}
+                <Button variant="outlined" startIcon={<UploadFileOutlinedIcon />} onClick={() => navigate('/debit-notes/import')}>
+                  Import
+                </Button>
+                <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/debit-notes/new')}>
+                  New debit note
+                </Button>
+              </Stack>
+            }
+          />
+        </Card>
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={filtered}
+          getRowKey={(n) => n.id}
+          isLoading={notesQuery.isPending}
+          error={notesQuery.isError ? notesQuery.error : null}
+          onRetry={notesQuery.refetch}
+          defaultSort={{ key: 'id', direction: 'desc' }}
+          footer={footer}
+          onRowClick={(n) => navigate(`/debit-notes/${n.id}`)}
+          emptyTitle={notes.length ? 'No debit notes match these filters' : 'No debit notes yet'}
+          emptyDescription={
+            !notes.length
+              ? 'Raise a debit note when extra money goes out against an outflow line.'
+              : selectedFy && !hasActiveFilters(filters)
+                ? `Nothing recorded in ${selectedFy.code} — pick another financial year or All financial years.`
+                : 'Try another financial year, widening the date range, or clearing filters.'
+          }
+        />
+      )}
     </Box>
   );
 }

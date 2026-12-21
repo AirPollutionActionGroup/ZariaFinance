@@ -77,9 +77,13 @@ const resolve = (v, draft) => (typeof v === 'function' ? v(draft) : v);
  * @property {Function} [renderAmountExtra(row)] a second line under the amount
  * @property {{header: string, render: Function}} [firstColumn] replaces the "Date · book" column
  * @property {Function} [createdLink(row)] → { label, path } of what an imported row created (default: the note code)
- * @property {Function} [useEditorOptions(draft)] a hook → { [field]: { options: [{ value, label? }], loading?, hint?, error? } }:
+ * @property {Function} [useEditorOptions(draft)] a hook → { [field]: { options: [{ value, label? }], loading?, hint?, error? } }
+ *   (an entry without options only sets a column's hint, and for a pick-list column `blankLabel`: what a blank value shows):
  *                                       those fields become pick-or-type lists in the row editor
  * @property {Object} [editorClears]     { field: [dependent fields] } emptied when the field changes
+ * @property {Function} [useRowCheck(draft, rowsAbove)] a hook → { pending } or { status, errors, warnings }: the row
+ *                                       editor checks the draft as you type (imports checked in the browser)
+ * @property {Function} [messageField(message)] the field a row message is about, when it names no column
  */
 
 /** Default: the note code, opening `${listPath}/${code}`. */
@@ -114,13 +118,43 @@ function StepCard({ number, title, description, action = null, children }) {
 }
 
 const noEditorOptions = () => ({});
+const noRowCheck = () => null;
+
+/** A column's name in plain words for the row editor: tally_voucher_no → "Tally voucher no.", amount_inr → "Amount (₹)". */
+const WORDS = { no: 'no.', id: 'ID', inr: '(₹)' };
+export function columnLabel(c) {
+  if (c.label) return c.label;
+  const words = String(c.header || c.field)
+    .split('_')
+    .map((w) => WORDS[w] || w);
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Which field a row message is about: spec.messageField(message) first, else the column whose name
+ * appears earliest in the message (e.g. 'payee_code "VEN-9" is not a vendor code' → payeeCode).
+ * null when it names no column — those are shown above the fields.
+ */
+export function messageField(message, columns, specField) {
+  const own = specField ? specField(message) : null;
+  if (own) return own;
+  let best = null;
+  for (const c of columns) {
+    const at = message.search(new RegExp(`(^|[^a-z_])${c.header}([^a-z_]|$)`));
+    if (at >= 0 && (best === null || at < best.at)) best = { at, field: c.field };
+  }
+  return best?.field || null;
+}
 
 /**
  * The template's columns as a small form, to fix one row on the page. Values stay text, as in the file.
  * Fields the spec's useEditorOptions(draft) returns options for are typed or picked from that list
  * (masters); spec.editorClears empties dependent fields when one changes (country → state, city).
+ * The row's errors (red) and warnings (amber) show under the field they are about; a field's message
+ * gives way to its hint once its value is changed, until the row is checked again.
  */
-function RowEditor({ spec, row, saving, onSave, onCancel }) {
+function RowEditor({ spec, row, result, rowsAbove = [], saving, onSave, onCancel }) {
   const [draft, setDraft] = useState(row);
   const setValue = (field, raw) =>
     setDraft((d) => {
@@ -128,7 +162,10 @@ function RowEditor({ spec, row, saving, onSave, onCancel }) {
       if ((d[field] ?? null) === value) return d;
       const next = { ...d, [field]: value };
       // Only a real change (not case or spacing) empties the fields that hang off this one.
-      const norm = (v) => String(v ?? '').trim().toLowerCase();
+      const norm = (v) =>
+        String(v ?? '')
+          .trim()
+          .toLowerCase();
       if (norm(d[field]) !== norm(value)) {
         for (const dependent of spec.editorClears?.[field] || []) next[dependent] = null;
       }
@@ -138,6 +175,52 @@ function RowEditor({ spec, row, saving, onSave, onCancel }) {
   const useEditorOptions = spec.useEditorOptions || noEditorOptions;
   const suggestions = useEditorOptions(draft);
   const byField = Object.fromEntries(spec.columns.map((c) => [c.field, c]));
+  const shown = new Set(spec.editorLayout.map((item) => item.field));
+
+  const changed = (field) => String(draft[field] ?? '').trim() !== String(row[field] ?? '').trim();
+  const dirty = spec.columns.some((c) => changed(c.field));
+  // Live check (when the spec has one): once a value changes, the draft's own result replaces the last check's.
+  const useRowCheck = spec.useRowCheck || noRowCheck;
+  const live = useRowCheck(draft, rowsAbove);
+  const useLive = Boolean(live) && dirty;
+  const checking = useLive && live.pending;
+  const current = useLive && !live.pending ? live : result;
+  // Messages by field; ones that name no field on the form go at the top.
+  const byFieldMsg = {};
+  const general = [];
+  const place = (message, tone) => {
+    const field = messageField(message, spec.columns, spec.messageField);
+    if (field && shown.has(field)) (byFieldMsg[field] ||= []).push({ message, tone });
+    else general.push({ message, tone });
+  };
+  (current?.errors || []).forEach((m) => place(m, 'error'));
+  (current?.warnings || []).forEach((m) => place(m, 'warning'));
+  const errorCount = (current?.errors || []).length;
+  const warningCount = (current?.warnings || []).length;
+  // Without a live check, a changed field's old message gives way until Save & recheck.
+  const fieldMessage = (field) => (!live && changed(field) ? null : byFieldMsg[field]?.[0] || null);
+  const fixedCount = Object.keys(byFieldMsg).filter((f) => changed(f) && byFieldMsg[f].some((m) => m.tone === 'error')).length;
+  // Can this row be imported? Yes / yes with a warning / no.
+  const verdict = checking
+    ? { tone: 'neutral', title: 'Checking…', text: 'Checking your changes against the rules.' }
+    : errorCount
+      ? {
+          tone: 'error',
+          title: "No — can't be imported yet",
+          text: `${errorCount} ${errorCount === 1 ? 'problem' : 'problems'} to fix — marked in red below.${!live && fixedCount ? ` ${fixedCount} changed.` : ''} ${live ? 'Checked as you type.' : 'Save & recheck when done.'}`,
+        }
+      : warningCount
+        ? { tone: 'warning', title: 'Yes — can be imported, with a warning', text: 'Read the amber note below; the row is imported anyway.' }
+        : { tone: 'success', title: 'Yes — ready to import', text: dirty ? 'Save & recheck to keep your changes.' : 'Nothing to fix in this row.' };
+  const VERDICT_SX = {
+    error: { bg: 'var(--err-bg)', fg: 'error.main' },
+    warning: { bg: 'var(--warn-bg)', fg: 'warning.main' },
+    success: { bg: 'var(--ok-bg)', fg: 'success.main' },
+    neutral: { bg: 'var(--line2)', fg: 'text.secondary' },
+  }[verdict.tone];
+  const VerdictIcon =
+    verdict.tone === 'error' ? CloseRoundedIcon : verdict.tone === 'warning' ? WarningAmberRoundedIcon : verdict.tone === 'success' ? CheckCircleIcon : EditOutlinedIcon;
+
   return (
     <Box
       component="form"
@@ -145,30 +228,91 @@ function RowEditor({ spec, row, saving, onSave, onCancel }) {
         e.preventDefault();
         onSave(draft);
       }}
-      sx={{ p: 2, bgcolor: 'var(--card2)', borderTop: '1px dashed', borderColor: 'divider' }}
+      sx={{ px: { xs: 2, md: 3 }, py: 2.5, bgcolor: 'var(--card2)', borderTop: '1px dashed', borderColor: 'divider' }}
     >
-      <Typography variant="body2" sx={{ fontWeight: 700, mb: 1.5 }}>
-        Edit row {row.rowNumber}
-      </Typography>
-      <Grid container spacing={1.5}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 2 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, flexShrink: 0 }}>
+          Edit row {row.rowNumber}
+        </Typography>
+        <Stack
+          direction="row"
+          spacing={1}
+          aria-live="polite"
+          sx={{ flex: 1, minWidth: 0, alignItems: 'center', px: 1.5, py: 0.75, borderRadius: 2, bgcolor: VERDICT_SX.bg, transition: 'background-color .2s' }}
+        >
+          <VerdictIcon sx={{ fontSize: 18, color: VERDICT_SX.fg, flexShrink: 0 }} />
+          <Typography variant="body2" sx={{ fontWeight: 700, color: VERDICT_SX.fg, flexShrink: 0 }}>
+            {verdict.title}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0 }}>
+            {verdict.text}
+          </Typography>
+        </Stack>
+      </Stack>
+
+      {general.length ? (
+        <Stack
+          spacing={0.5}
+          sx={{
+            mb: 2,
+            px: 1.75,
+            py: 1.25,
+            borderRadius: 2,
+            border: '1px solid',
+            borderColor: general.some((g) => g.tone === 'error') ? 'error.main' : 'warning.main',
+            bgcolor: general.some((g) => g.tone === 'error') ? 'var(--err-bg)' : 'var(--warn-bg)',
+          }}
+        >
+          {general.map((g) => (
+            <Stack key={g.message} direction="row" spacing={0.75} sx={{ alignItems: 'flex-start' }}>
+              {g.tone === 'error' ? (
+                <CloseRoundedIcon sx={{ fontSize: 16, color: 'error.main', mt: '2px', flexShrink: 0 }} />
+              ) : (
+                <WarningAmberRoundedIcon sx={{ fontSize: 16, color: 'warning.main', mt: '2px', flexShrink: 0 }} />
+              )}
+              <Typography variant="body2" sx={{ color: g.tone === 'error' ? 'error.main' : 'warning.main', fontSize: 13 }}>
+                {g.message}
+              </Typography>
+            </Stack>
+          ))}
+        </Stack>
+      ) : null}
+
+      <Grid container columnSpacing={2} rowSpacing={1.5}>
         {spec.editorLayout
           .filter((item) => !item.when || item.when(draft))
           .map((item) => {
             const c = byField[item.field];
             const options = c.options;
             const suggest = suggestions[c.field];
-            if (suggest) {
+            const msg = fieldMessage(c.field);
+            const isError = msg?.tone === 'error' || Boolean(suggest?.error);
+            // With a live check, a changed field with nothing wrong says so in green.
+            const okNow = useLive && !checking && changed(c.field) && !msg && !suggest?.error;
+            const helper = msg
+              ? msg.message
+              : suggest?.error ||
+                (okNow ? '✓ OK' : !live && changed(c.field) && byFieldMsg[c.field] ? 'Changed — Save & recheck' : suggest?.hint || c.hint || ' ');
+            // Amber for a warning; red comes from `error`.
+            const helperSx = {
+              mx: 0.5,
+              ...(msg?.tone === 'warning' ? { color: 'warning.main', fontWeight: 600 } : {}),
+              ...(isError ? { fontWeight: 600 } : {}),
+              ...(okNow ? { color: 'success.main', fontWeight: 600 } : {}),
+            };
+            const fieldSx = msg?.tone === 'warning' ? { '& .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main' } } : undefined;
+            if (suggest?.options) {
               return (
-                <Grid key={c.field} size={{ xs: item.xs ?? 6, md: resolve(item.md, draft) }}>
+                <Grid key={c.field} size={{ xs: item.xs ?? 6, md: resolve(item.md, draft) }} sx={fieldSx}>
                   <SuggestField
-                    label={c.header}
+                    label={columnLabel(c)}
                     required={c.required}
                     value={draft[c.field] ?? ''}
                     onChange={(v) => setValue(c.field, v)}
                     options={suggest.options}
                     loading={suggest.loading}
-                    error={Boolean(suggest.error)}
-                    helperText={suggest.error || suggest.hint || c.hint}
+                    error={isError}
+                    helperText={helper}
                   />
                 </Grid>
               );
@@ -178,17 +322,37 @@ function RowEditor({ spec, row, saving, onSave, onCancel }) {
                 <TextField
                   fullWidth
                   size="small"
-                  label={c.header}
+                  label={columnLabel(c)}
                   required={c.required}
-                  value={options ? String(draft[c.field] ?? '').toUpperCase() : draft[c.field] ?? ''}
+                  value={options ? String(draft[c.field] ?? '').toUpperCase() : (draft[c.field] ?? '')}
                   onChange={set(c.field)}
-                  helperText={c.hint || ' '}
+                  error={isError}
+                  helperText={helper}
                   select={Boolean(options)}
-                  slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { mx: 0.5 } } }}
+                  sx={fieldSx}
+                  slotProps={{
+                    inputLabel: { shrink: true },
+                    formHelperText: { sx: helperSx },
+                    // A blank pick-list value can say what blank means (e.g. "LC — the outflow line's book").
+                    ...(options && suggest?.blankLabel
+                      ? {
+                          select: {
+                            displayEmpty: true,
+                            renderValue: (v) => v || <Box component="span" sx={{ color: 'text.secondary' }}>{suggest.blankLabel}</Box>,
+                          },
+                        }
+                      : {}),
+                  }}
                 >
                   {options
                     ? [
-                        ...(c.required ? [] : [<MenuItem key="" value="">—</MenuItem>]),
+                        ...(c.required
+                          ? []
+                          : [
+                              <MenuItem key="" value="">
+                                —
+                              </MenuItem>,
+                            ]),
                         ...options.map((o) => (
                           <MenuItem key={o} value={o.toUpperCase()}>
                             {o}
@@ -201,7 +365,14 @@ function RowEditor({ spec, row, saving, onSave, onCancel }) {
             );
           })}
       </Grid>
-      <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', mt: 0.5 }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ justifyContent: 'flex-end', alignItems: 'center', mt: 2, pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}
+      >
+        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+          Only this page changes — fix your file too if you upload it again.
+        </Typography>
         <Button color="inherit" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>
@@ -349,7 +520,12 @@ function RowsTable({ spec, rows, selectable, selected, onToggle, onToggleAll, on
                   <TableRow>
                     <TableCell colSpan={columns} sx={{ p: 0, borderBottom: isEditing ? undefined : 'none' }}>
                       <Collapse in={isEditing} unmountOnExit>
-                        <RowEditor spec={spec} row={sourceByRow.get(r.rowNumber)} saving={saving} onSave={onSaveRow} onCancel={() => onEdit(null)} />
+                        <RowEditor
+                          spec={spec}
+                          row={sourceByRow.get(r.rowNumber)}
+                          result={r}
+                          rowsAbove={[...sourceByRow.values()].filter((x) => x.rowNumber < r.rowNumber)}
+                          saving={saving} onSave={onSaveRow} onCancel={() => onEdit(null)} />
                       </Collapse>
                     </TableCell>
                   </TableRow>
