@@ -24,9 +24,6 @@ export const queryKeys = {
     all: () => ['fxRates'],
     lookup: (currency, date) => ['fxRates', 'lookup', { currency: currency || '', date: date || '' }],
   },
-  users: {
-    all: () => ['users'],
-  },
   organisations: {
     all: () => ['organisations'],
     list: (search) => ['organisations', 'list', { search: search || '' }],

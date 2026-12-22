@@ -75,14 +75,9 @@ package "zariya-network (docker-compose)" {
         [RoleDirectory Service]
       }
 
-      component "User Registration (new)\n(userRegisterNew)" as userRegNewModule {
-        [UserRegisterNew Service]
+      component "User Registration & Login\n(userRegister)" as userRegModule {
+        [UserRegister Service]
         [RoleMaster / RoleMasterUser Service]
-      }
-
-      component "User Registration (legacy)\n(userRegister)" as userRegLegacyModule {
-        [UserRegisterService]
-        [RoleService]
       }
 
       component "Legacy Demo\n(entity/controller/repository)" as legacyModule {
@@ -117,8 +112,7 @@ api --> fxModule
 api --> notificationModule
 api --> orgModule
 api --> roleDirModule
-api --> userRegNewModule
-api --> userRegLegacyModule
+api --> userRegModule
 api --> legacyModule
 
 donorModule --> repoLayer
@@ -127,8 +121,7 @@ fxModule --> repoLayer
 notificationModule --> repoLayer
 orgModule --> repoLayer
 roleDirModule --> repoLayer
-userRegNewModule --> repoLayer
-userRegLegacyModule --> repoLayer
+userRegModule --> repoLayer
 legacyModule --> repoLayer
 
 donorModule ..> common : extends AuditEntity /\nraises DomainEvent
@@ -137,14 +130,13 @@ fxModule ..> common
 notificationModule ..> common
 orgModule ..> common
 roleDirModule ..> common
-userRegNewModule ..> common
-userRegLegacyModule ..> common
+userRegModule ..> common
 
 donationModule ..> donorModule : links donor_id / programme_id
 notificationModule ..> roleDirModule : escalates to deputy
-roleDirModule ..> userRegLegacyModule : primary/deputy FK -> users
-userRegNewModule ..> orgModule : registers under organization
-userRegNewModule ..> userRegNewModule : role_master assigns role
+roleDirModule ..> userRegModule : primary/deputy FK -> user_register
+userRegModule ..> orgModule : registers under organization
+userRegModule ..> userRegModule : role_master assigns role
 
 repoLayer --> db : JDBC (Hibernate,\nddl-auto=validate)
 adminer --> db : JDBC (admin access)
@@ -153,13 +145,6 @@ note bottom of legacyModule
   Orphaned demo/health-check module (V1),
   unrelated to the finance domain.
   See messages table note in er-diagram.puml.
-end note
-
-note bottom of roleDirModule
-  primary_user_id / deputy_user_id still FK the
-  legacy `users` table (userRegister), not
-  userRegisterNew — a lingering inconsistency
-  also flagged in er-diagram.puml.
 end note
 
 @enduml

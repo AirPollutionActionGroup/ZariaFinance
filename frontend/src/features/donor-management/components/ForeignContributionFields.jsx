@@ -24,8 +24,6 @@ const CURRENCY_OPTIONS = FC_CURRENCIES.map((c) => ({ value: c, label: `${c} · $
 const SOURCE_LABEL = {
   FBIL: 'RBI/FBIL reference rate',
   ECB: 'ECB reference rate',
-  MANUAL: 'Saved rate',
-  SEED: 'Placeholder rate (not live)',
 };
 
 /** Plain number field bound to the form; keeps the raw string so typing isn't fought. */
@@ -110,7 +108,7 @@ export function ForeignContributionFields({ control, setValue }) {
   const usingReference = reference != null && Number(rate) === Number(reference);
 
   // Record where the rate came from: the reference source when it's used as-is,
-  // MANUAL once typed over. (Saved / placeholder table rows count as MANUAL.)
+  // MANUAL once typed over.
   const liveSource = fxQuery.data?.source;
   const rateSource = usingReference && (liveSource === 'FBIL' || liveSource === 'ECB') ? liveSource : 'MANUAL';
   const lookupSettled = !fxQuery.isFetching;
@@ -125,7 +123,6 @@ export function ForeignContributionFields({ control, setValue }) {
   }, [lookupSettled, rate, rateSource, currency, rateDate, setValue]);
   // Always say where the rate came from and which day it belongs to.
   const source = fxQuery.data?.source;
-  const isPlaceholder = usingReference && source === 'SEED';
   let rateHint;
   if (fxQuery.isFetching) rateHint = 'Looking up the reference rate…';
   else if (reference == null && fxQuery.isFetched) rateHint = 'No reference rate for this date — enter it manually';
@@ -200,7 +197,6 @@ export function ForeignContributionFields({ control, setValue }) {
             label={`FX rate (₹ per ${currency || 'unit'})`}
             adornment="₹"
             helperText={rateHint}
-            helperWarn={isPlaceholder}
             endAdornment={
               canRestore ? (
                 <Tooltip title={`Undo — use the live rate ₹${Number(reference)}`}>

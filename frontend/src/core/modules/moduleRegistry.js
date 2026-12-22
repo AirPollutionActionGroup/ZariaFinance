@@ -34,7 +34,8 @@ export function getModules() {
 
 export function getModuleRoutes() {
   return getModules().flatMap((mod) =>
-    mod.routes.map((route) => ({ ...route, moduleId: mod.id })),
+    // A route may name its own permission module (e.g. 'employee-list') inside a bigger module.
+    mod.routes.map((route) => ({ ...route, moduleId: route.moduleId || mod.id })),
   );
 }
 
@@ -43,15 +44,17 @@ export function getNavSections(user, canView) {
   const sections = [];
   const byLabel = new Map();
   for (const mod of getModules()) {
-    if (!canView(user, mod.id)) continue;
     for (const item of mod.navItems) {
+      // An item may name its own permission module; otherwise it uses its module's.
+      const moduleId = item.moduleId || mod.id;
+      if (!canView(user, moduleId)) continue;
       const label = item.section || mod.navSection || '';
       if (!byLabel.has(label)) {
         const section = { label, items: [] };
         byLabel.set(label, section);
         sections.push(section);
       }
-      byLabel.get(label).items.push({ ...item, moduleId: mod.id });
+      byLabel.get(label).items.push({ ...item, moduleId });
     }
   }
   return sections;

@@ -34,9 +34,7 @@ public class SecurityConfig {
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                                 .csrf(csrf -> csrf.ignoringRequestMatchers(
                                                 "/api/public/**",
-                                                "/api/userRegister/**",
                                                 "/api/userLogin/**",
-                                                "/api/roles/**",
                                                 "/api/v1/donors",
                                                 "/api/v1/donors/**",
                                                 "/api/v1/funding",
@@ -91,12 +89,8 @@ public class SecurityConfig {
                                                 .requestMatchers(
                                                                 "/",
                                                                 "/api/public/**",
-                                                                "/api/userRegister",
-                                                                "/api/userRegister/**",
                                                                 "/api/userLogin",
                                                                 "/api/userLogin/**",
-                                                                "/api/roles",
-                                                                "/api/roles/**",
                                                                 "/api/v1/donors",
                                                                 "/api/v1/donors/**",
                                                                 "/api/v1/funding",

@@ -166,9 +166,9 @@ api --> page : success
 page -> user : refresh list (status badge)
 
 note over service
-  userRegisterNew registers new users under an
+  userRegister registers new users under an
   OrganizationRegister (see component-diagram.puml:
-  "userRegNewModule ..> orgModule : registers under organization").
+  "userRegModule ..> orgModule : registers under organization").
   That flow is not shown here — see a future
   user-registration sequence diagram for it.
 end note

@@ -13,8 +13,8 @@ import com.ngo.finance.roleDirectory.mapper.RoleMapper;
 import com.ngo.finance.roleDirectory.repository.RoleMasterRepository;
 import com.ngo.finance.roleDirectory.repository.RoleMasterUserRepository;
 import com.ngo.finance.roleDirectory.service.RoleMasterService;
-import com.ngo.finance.userRegisterNew.entity.UserRegisterNew;
-import com.ngo.finance.userRegisterNew.repository.UserRegisterNewRepository;
+import com.ngo.finance.userRegister.entity.UserRegister;
+import com.ngo.finance.userRegister.repository.UserRegisterRepository;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -32,13 +32,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class RoleMasterServiceImpl implements RoleMasterService {
 
     /** Must mirror frontend/src/core/permissions/permissions.js ROLES. */
-    private static final Set<String> PERMISSION_ROLES = Set.of("CEO", "FINANCE_OFFICER", "FUNDRAISING_LEAD");
+    private static final Set<String> PERMISSION_ROLES = Set.of("CEO", "FINANCE_OFFICER", "FUNDRAISING_LEAD", "HR");
 
     private final RoleMasterRepository roleMasterRepository;
 
     private final RoleMasterUserRepository roleMasterUserRepository;
 
-    private final UserRegisterNewRepository userRegisterNewRepository;
+    private final UserRegisterRepository userRegisterRepository;
 
     private final RoleMapper roleMapper;
 
@@ -83,7 +83,7 @@ public class RoleMasterServiceImpl implements RoleMasterService {
         return response;
     }
 
-    private static String fullName(UserRegisterNew user) {
+    private static String fullName(UserRegister user) {
         String name = ((user.getFirstName() == null ? "" : user.getFirstName()) + " "
                 + (user.getLastName() == null ? "" : user.getLastName())).trim();
         return name.isEmpty() ? user.getUsername() : name;
@@ -207,7 +207,7 @@ public class RoleMasterServiceImpl implements RoleMasterService {
         return roleMasterUserRepository.findByRoleMasterId(roleId).stream()
                 .map(assignment -> RoleUserResponse.builder()
                         .userId(assignment.getUserId())
-                        .userName(userRegisterNewRepository.findById(assignment.getUserId())
+                        .userName(userRegisterRepository.findById(assignment.getUserId())
                                 .map(RoleMasterServiceImpl::fullName)
                                 .orElse(null))
                         .build())
@@ -221,7 +221,7 @@ public class RoleMasterServiceImpl implements RoleMasterService {
         RoleMaster role = roleMasterRepository.findById(roleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Role", roleId));
 
-        UserRegisterNew user = userRegisterNewRepository.findById(request.getUserId())
+        UserRegister user = userRegisterRepository.findById(request.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("User", request.getUserId()));
 
         if (roleMasterUserRepository.existsByRoleMasterIdAndUserId(roleId, request.getUserId())) {

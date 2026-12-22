@@ -1,14 +1,15 @@
 import { http } from '../../../lib/api/apiClient.js';
 
 /**
- * Repository for /api/userRegister (UserRegisterController).
- * Only registration exists today; approval/rejection endpoints are a
- * documented backend gap (docs/BACKEND_GAPS.md #2).
+ * Repository for /api/v1/user-registrations (UserRegisterController).
+ * User registration — account fields plus the applicant's Role Directory role
+ * and Organisation.
  */
 export const userRegisterApi = {
-  /** POST /api/userRegister — body: AddUserRegisterDto → UserRegisterDto (201). */
-  register: (payload) => http.post('/userRegister', payload),
+  /** POST /api/v1/user-registrations — body: CreateUserRegisterRequest → UserRegisterResponse (201). */
+  register: (payload) => http.post('/v1/user-registrations', payload),
 
-  /** GET /api/userRegister → UserRegisterDto[]; used for approver pickers. */
-  list: () => http.get('/userRegister'),
+  /** GET /api/v1/user-registrations/verify-username?username= → { username, exists }. */
+  verifyUsername: (username) =>
+    http.get('/v1/user-registrations/verify-username', { params: { username } }),
 };

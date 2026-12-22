@@ -21,7 +21,7 @@ import { useAssignedUsers, useAssignUser, useUnassignUser } from '../hooks/useRo
 /** Assign/unassign users for a role, enforcing role.userLimit client-side
  * (the backend is the source of truth and re-validates on submit).
  *
- * Assignable users come from user_register_new (the extended registration
+ * Assignable users come from user_register (the extended registration
  * flow) rather than the legacy userRegister module's `users` table — only
  * approved requests are offered, since a pending/rejected applicant isn't a
  * real account yet. */

@@ -9,7 +9,7 @@ import com.ngo.finance.notification.entity.RoleDirectoryEntry;
 import com.ngo.finance.notification.repository.RoleDirectoryRepository;
 import com.ngo.finance.notification.service.RoleDirectoryService;
 import com.ngo.finance.userRegister.entity.UserRegister;
-import com.ngo.finance.userRegister.repository.UserRegisterRepo;
+import com.ngo.finance.userRegister.repository.UserRegisterRepository;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -30,7 +30,7 @@ public class RoleDirectoryServiceImpl implements RoleDirectoryService {
     private DesignationRepository designationRepository;
 
     @Autowired
-    private UserRegisterRepo userRepository;
+    private UserRegisterRepository userRepository;
 
     @Override
     @Transactional(readOnly = true)

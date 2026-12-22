@@ -27,7 +27,7 @@ import { FundProfileFields } from '../../donor-management/components/FundProfile
 import { useFundingHistory, useFundingRecord } from '../hooks/useFunding.js';
 import { useAuth } from '../../../core/auth/index.js';
 import { formatDateTime } from '../../../lib/format/date.js';
-import { FormStep } from '../components/FormStep.jsx';
+import { FormStep } from '../../../shared/components/FormStep.jsx';
 import { FundingSaveRail } from '../components/FundingSaveRail.jsx';
 import SaveIcon from '@mui/icons-material/Save';
 import { agreementFormDefaults, fundingFormDefaults, fundingSchema } from '../validation/fundingSchema.js';

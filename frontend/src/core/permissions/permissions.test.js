@@ -46,6 +46,18 @@ describe('permission engine', () => {
     expect(can(lead, ACTIONS.VIEW, 'reports')).toBe(false);
   });
 
+  it('HR is scoped to employees only', () => {
+    const hr = approved(ROLES.HR);
+    for (const moduleId of ['employee-list', 'employee-allocation']) {
+      expect(can(hr, ACTIONS.VIEW, moduleId)).toBe(true);
+      expect(can(hr, ACTIONS.EDIT, moduleId)).toBe(true);
+      expect(can(hr, ACTIONS.APPROVE, moduleId)).toBe(false);
+    }
+    expect(canViewModule(hr, 'donor-management')).toBe(false);
+    expect(canViewModule(hr, 'dashboard')).toBe(false);
+    expect(canViewModule(hr, 'role-directory')).toBe(false);
+  });
+
   it('unknown roles get nothing', () => {
     expect(can(approved('MYSTERY'), ACTIONS.VIEW, 'dashboard')).toBe(false);
   });

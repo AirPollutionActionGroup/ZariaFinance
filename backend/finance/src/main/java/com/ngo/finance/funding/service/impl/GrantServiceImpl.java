@@ -17,7 +17,7 @@ import com.ngo.finance.funding.mapper.GrantMapper;
 import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.funding.repository.GrantRepository;
 import com.ngo.finance.funding.service.GrantService;
-import com.ngo.finance.userRegister.repository.UserRegisterRepo;
+import com.ngo.finance.userRegister.repository.UserRegisterRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -43,7 +43,7 @@ public class GrantServiceImpl implements GrantService {
     private GrantMapper grantMapper;
 
     @Autowired
-    private UserRegisterRepo userRegisterRepo;
+    private UserRegisterRepository userRegisterRepo;
 
     @Autowired
     private FundingChangeLogService fundingChangeLog;

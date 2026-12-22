@@ -52,6 +52,9 @@ import { VoucherListPage } from '../vouchers/pages/VoucherListPage.jsx';
 import { VoucherFormPage } from '../vouchers/pages/VoucherFormPage.jsx';
 import { TallyImportPage, TallyTypeImportPage } from '../tally-import/pages/TallyImportPage.jsx';
 import SyncAltOutlinedIcon from '@mui/icons-material/SyncAltOutlined';
+import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
+import BusinessIcon from '@mui/icons-material/Business';
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import { VoucherDetailPage } from '../vouchers/pages/VoucherDetailPage.jsx';
 import { FinancialYearsPage } from '../financial-year/pages/FinancialYearsPage.jsx';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
@@ -91,16 +94,13 @@ export const donorManagementModule = {
   title: 'Donor Management',
   navSection: 'CORE LAYERS',
   navItems: [
-    //{ label: 'User Requests', path: '/user-requests', icon: PersonAddOutlinedIcon, section: 'DONOR & GRANTS' },
-    //{ label: 'organization Register', path: '/organisation-register', icon: BusinessIcon, section: 'MASTERS' },
-    //{ label: 'Role Directory', path: '/role-directory', icon: GroupsOutlinedIcon, section: 'MASTERS' },
     
     { label: 'Donors Registry', path: '/donors', icon: VolunteerActivismOutlinedIcon, section: 'DONOR & GRANTS' },
     { label: 'Funding Agreements', path: '/funding', icon: AccountBalanceWalletOutlinedIcon, section: 'DONOR & GRANTS' },
     { label: 'Programmes', path: '/programmes', icon: CategoryOutlinedIcon, section: 'DONOR & GRANTS' },
 
-    { label: 'Employee List', path: '/employee-list', icon: BadgeOutlinedIcon, section: 'EMPLOYEES' },
-    { label: 'Employee Allocation', path: '/employee-allocation', icon: AssignmentIndOutlinedIcon, section: 'EMPLOYEES' },
+    { label: 'Employee List', path: '/employee-list', icon: BadgeOutlinedIcon, section: 'EMPLOYEES', moduleId: 'employee-list' },
+    { label: 'Employee Allocation', path: '/employee-allocation', icon: AssignmentIndOutlinedIcon, section: 'EMPLOYEES', moduleId: 'employee-allocation' },
     { label: 'Master', path: '/masters', icon: StorageOutlinedIcon, section: 'MASTERS' },
     { label: 'Vendor Registration', path: '/vendor-registration', icon: StorefrontOutlinedIcon, section: 'MASTERS' },
 
@@ -115,6 +115,9 @@ export const donorManagementModule = {
     { label: 'Budget', path: '/budgets', icon: RequestQuoteOutlinedIcon, section: 'BUDGETS' },
     { label: 'Inflow Budget', path: '/inflow-budget', icon: TrendingUpOutlinedIcon, section: 'BUDGETS' },
     { label: 'Outflow Budget', path: '/outflow-budget', icon: TrendingDownOutlinedIcon, section: 'BUDGETS' },
+    { label: 'User Requests', path: '/user-requests', icon: PersonAddOutlinedIcon, section: 'USERS & ACCESS' },
+    { label: 'organization Register', path: '/organisation-register', icon: BusinessIcon, section: 'USERS & ACCESS' },
+    { label: 'Role Directory', path: '/role-directory', icon: GroupsOutlinedIcon, section: 'USERS & ACCESS' },
   ],
   routes: [
     { path: '/donors', element: <DonorsListPage /> },
@@ -144,13 +147,13 @@ export const donorManagementModule = {
     { path: '/organisation-register/:id', element: <OrganisationRegisterDetailPage /> },
     { path: '/role-directory', element: <RoleDirectoryListPage /> },
     { path: '/role-directory/new', element: <RoleCreatePage /> },
-    { path: '/employee-list', element: <EmployeeListPage /> },
-    { path: '/employee-list/new', element: <EmployeeCreatePage /> },
-    { path: '/employee-list/import', element: <EmployeeImportPage /> },
-    { path: '/employee-list/:id', element: <EmployeeDetailPage /> },
-    { path: '/employee-list/:id/edit', element: <EmployeeEditPage /> },
-    { path: '/employee-allocation', element: <EmployeeAllocationPage /> },
-    { path: '/employee-allocation/new', element: <EmployeeAllocationCreatePage /> },
+    { path: '/employee-list', element: <EmployeeListPage />, moduleId: 'employee-list' },
+    { path: '/employee-list/new', element: <EmployeeCreatePage />, moduleId: 'employee-list' },
+    { path: '/employee-list/import', element: <EmployeeImportPage />, moduleId: 'employee-list' },
+    { path: '/employee-list/:id', element: <EmployeeDetailPage />, moduleId: 'employee-list' },
+    { path: '/employee-list/:id/edit', element: <EmployeeEditPage />, moduleId: 'employee-list' },
+    { path: '/employee-allocation', element: <EmployeeAllocationPage />, moduleId: 'employee-allocation' },
+    { path: '/employee-allocation/new', element: <EmployeeAllocationCreatePage />, moduleId: 'employee-allocation' },
     { path: '/masters', element: <MasterPage /> },
     { path: '/masters/departments', element: <MasterPage /> },
     { path: '/masters/designations', element: <MasterPage /> },

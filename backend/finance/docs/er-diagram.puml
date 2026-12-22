@@ -59,27 +59,7 @@ package "Reference Data (Geography)" {
 
 package "User & Access" {
 
-  entity "roles" as roles {
-    * id : BIGINT <<PK>>
-    --
-    name : VARCHAR <<unique>>
-  }
-
-  entity "users" as users {
-    * id : BIGINT <<PK>>
-    --
-    email_id : VARCHAR <<unique>>
-    mobile_no : VARCHAR(10) <<unique>>
-    username : VARCHAR <<unique>>
-    password : VARCHAR(255)
-    role : VARCHAR (plain string, default 'USER')
-    approved_by : BIGINT
-    is_approved : INTEGER (1=approved,2=pending,3=rejected)
-    status : BOOLEAN
-    created_at / updated_at : TIMESTAMP
-  }
-
-  entity "user_register_new" as user_register_new {
+  entity "user_register" as user_register {
     * id : BIGINT <<PK>>
     --
     * role_id : BIGINT <<FK>>
@@ -528,19 +508,6 @@ package "Donations" {
   }
 }
 
-package "FX & Tax" {
-
-  entity "fx_rate" as fx_rate {
-    * id : BIGINT <<PK>>
-    --
-    currency : VARCHAR(10)
-    rate_date : DATE
-    rate_to_inr : DECIMAL(12,4)
-    source : VARCHAR(50) (RBI/SEED/MANUAL)
-    ' -- audit -- (no FK)
-  }
-}
-
 package "Notifications" {
 
   entity "notification" as notification {
@@ -575,13 +542,13 @@ state_master ||--o{ district_master : "has"
 district_master ||--o{ city_master : "has"
 
 ' -- User & Access --
-role_master ||--o{ user_register_new : "assigns role to"
-organization_register ||--o{ user_register_new : "registers"
+role_master ||--o{ user_register : "assigns role to"
+organization_register ||--o{ user_register : "registers"
 role_master ||--o{ role_master_user : "grants"
-user_register_new ||--o{ role_master_user : "holds"
-users |o--o{ role_directory : "is primary holder of"
-users |o--o{ role_directory : "is deputy holder of"
-users ||--o{ notification : "receives"
+user_register ||--o{ role_master_user : "holds"
+user_register |o--o{ role_directory : "is primary holder of"
+user_register |o--o{ role_directory : "is deputy holder of"
+user_register ||--o{ notification : "receives"
 
 ' -- Organization --
 city_master ||--o{ organization_register : "located in"
@@ -641,25 +608,10 @@ note bottom of tenant_tax_config
   taking the first row, not a fixed id.
 end note
 
-note bottom of fx_rate
-  Reference lookups only, no FK to grant/donation.
-  Grants lock their own rate into
-  grant_agreement.fx_locked_rate at signing.
-end note
-
-note bottom of roles
-  Legacy auth-role vocabulary (V10). No FK
-  references it anywhere in the schema; appears
-  superseded by role_master + the plain
-  users.role string column.
-end note
-
 note bottom of role_directory
-  primary_user_id / deputy_user_id FK the legacy
-  `users` table, not user_register_new — unlike
-  role_master_user, which V65 repointed to
-  user_register_new. Likely a lingering
-  inconsistency between the two user tables.
+  primary_user_id / deputy_user_id FK user_register
+  (repointed from the legacy `users` table in V155,
+  which also dropped `users` and `roles`).
 end note
 
 note bottom of messages

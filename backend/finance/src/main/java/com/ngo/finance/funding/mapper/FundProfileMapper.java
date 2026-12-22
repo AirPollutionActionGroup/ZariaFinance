@@ -91,8 +91,7 @@ public class FundProfileMapper {
     /**
      * Update an existing entity's scalar fields and its children. Geographies and
      * utilisation rules are replaced; disbursement rules and their tranches are
-     * merged by id, so a tranche that is kept keeps its id and code — credit notes
-     * point at tranches by id (credit_note.tranche_ref).
+     * merged by id, so a tranche that is kept keeps its id and code.
      */
     public void updateEntity(CreateFundProfileRequest request, DonorFundProfile profile) {
         profile.setFundMode(request.getFundMode());
