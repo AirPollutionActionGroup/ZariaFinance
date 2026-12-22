@@ -44,4 +44,26 @@ describe('module registry', () => {
       expect.objectContaining({ path: '/visible', moduleId: 'visible' }),
     ]);
   });
+
+  it('lets an item or route name its own permission module', () => {
+    registerModule({
+      id: 'big',
+      title: 'Big',
+      navSection: 'CORE',
+      navItems: [
+        { label: 'Donors', path: '/donors' },
+        { label: 'Staff', path: '/staff', moduleId: 'staff' },
+      ],
+      routes: [
+        { path: '/donors', element: null },
+        { path: '/staff', element: null, moduleId: 'staff' },
+      ],
+    });
+    const sections = getNavSections({ role: 'X' }, (_user, moduleId) => moduleId === 'staff');
+    expect(sections[0].items).toEqual([expect.objectContaining({ path: '/staff', moduleId: 'staff' })]);
+    expect(getModuleRoutes()).toEqual([
+      expect.objectContaining({ path: '/donors', moduleId: 'big' }),
+      expect.objectContaining({ path: '/staff', moduleId: 'staff' }),
+    ]);
+  });
 });

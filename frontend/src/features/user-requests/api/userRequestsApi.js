@@ -1,9 +1,9 @@
 import { http } from '../../../lib/api/apiClient.js';
 
 /**
- * Repository for /api/v1/user-registrations (UserRegisterNewController) —
+ * Repository for /api/v1/user-registrations (UserRegisterController) —
  * read/approve/reject side. Registration itself lives in
- * features/registration/api/userRegisterNewApi.js.
+ * features/registration/api/userRegisterApi.js.
  */
 export const userRequestsApi = {
   /** GET /api/v1/user-registrations → UserRegisterResponse[]. */

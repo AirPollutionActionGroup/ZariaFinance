@@ -1,51 +1,47 @@
 package com.ngo.finance.userRegister.entity;
 
-import jakarta.persistence.*;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import com.ngo.finance.common.entity.AuditEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
-
+/**
+ * Extended registration entity — standalone from the legacy userRegister
+ * module's `users` table. Stores the applicant's account details together
+ * with the selected Role Directory role and Organisation as plain FK id
+ * columns (repo convention, see role_master_user.user_id).
+ */
 @Entity
-@Table(name = "users")
+@Table(name = "user_register")
 @Getter
 @Setter
-public class UserRegister {
+public class UserRegister extends AuditEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    @NotBlank(message = "First name is required")
     @Column(name = "first_name", nullable = false)
     private String firstName;
 
-    @Column(name = "last_name", nullable = true)
+    @Column(name = "last_name")
     private String lastName;
 
-    @Email(message = "Invalid email")
-    @NotBlank(message = "Email is required")
     @Column(name = "email_id", nullable = false, unique = true)
     private String emailId;
 
-    @NotBlank(message = "Mobile number is required")
     @Column(name = "mobile_no", nullable = false, unique = true, length = 10)
     private String mobileNo;
 
-    @NotBlank(message = "Username is required")
-    @Size(min = 4, max = 20)
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 20)
     private String username;
 
-    @NotBlank(message = "Password is required")
     @Column(nullable = false, length = 255)
     private String password;
 
-    @Column(nullable = false)
-    private String role = "USER";
+    @Column(name = "role_id", nullable = false)
+    private Long roleId;
+
+    @Column(name = "organization_id", nullable = false)
+    private Long organizationId;
 
     @Column(name = "approved_by", nullable = true)
     private Long approvedBy;
@@ -55,22 +51,4 @@ public class UserRegister {
 
     @Column(nullable = false)
     private Boolean status = true;
-
-    @Column(name = "created_at", updatable = false)
-    private LocalDateTime createdAt;
-
-    @Column(name = "updated_at")
-    private LocalDateTime updatedAt;
-
-    @PrePersist
-    public void prePersist() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-    }
-
-    @PreUpdate
-    public void preUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
-
 }

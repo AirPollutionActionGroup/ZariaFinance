@@ -14,6 +14,7 @@ export const ROLES = Object.freeze({
   CEO: 'CEO',
   FINANCE_OFFICER: 'FINANCE_OFFICER',
   FUNDRAISING_LEAD: 'FUNDRAISING_LEAD',
+  HR: 'HR',
 });
 
 export const ACTIONS = Object.freeze({
@@ -41,6 +42,7 @@ export const ALL_MODULES = '*';
  *  - Accounts / Finance Officer: view + edit + comment everywhere, and the
  *    operational approver for record lifecycles (grant approve/close).
  *  - Fund Raising Lead: view + edit + comment inside Donor Management (and the other modules listed) only.
+ *  - HR: view + edit + comment on employees (Employee List, Employee Allocation) only.
  */
 const POLICY = Object.freeze({
   [ROLES.CEO]: {
@@ -55,8 +57,13 @@ const POLICY = Object.freeze({
     'organisation-register': new Set([ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.COMMENT]),
     'role-directory': new Set([ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.COMMENT]),
     'employee-list': new Set([ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.COMMENT]),
+    'employee-allocation': new Set([ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.COMMENT]),
     'vendor-registration': new Set([ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.COMMENT]),
     'masters': new Set([ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.COMMENT]),
+  },
+  [ROLES.HR]: {
+    'employee-list': new Set([ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.COMMENT]),
+    'employee-allocation': new Set([ACTIONS.VIEW, ACTIONS.EDIT, ACTIONS.COMMENT]),
   },
 });
 

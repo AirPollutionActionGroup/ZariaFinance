@@ -1,16 +1,26 @@
 import { useMemo, useState } from 'react';
-import { Box, MenuItem, Select, Stack, Typography } from '@mui/material';
+import { Box, Button, MenuItem, Select, Stack, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
-import { DataTable, PageHeader, SearchField, StatusChip } from '../../../shared/components/index.js';
+import EastIcon from '@mui/icons-material/East';
+import {
+  DataTable,
+  FilterChips,
+  IdentityCell,
+  PageHeader,
+  SearchField,
+  StatStrip,
+  StatusChip,
+} from '../../../shared/components/index.js';
 import { useUserRequests } from '../hooks/useUserRequests.js';
 import { USER_REQUEST_STATUS_TONE } from '../constants.js';
 
-const STATUS_FILTERS = [
-  { value: 'All', label: 'All Statuses' },
+const STATUSES = [
   { value: 'PENDING', label: 'Pending' },
   { value: 'APPROVED', label: 'Approved' },
   { value: 'REJECTED', label: 'Rejected' },
 ];
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function UserRequestsListPage() {
   const navigate = useNavigate();
@@ -18,73 +28,91 @@ export function UserRequestsListPage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [organisationFilter, setOrganisationFilter] = useState('All');
   const requestsQuery = useUserRequests();
+  const requests = useMemo(() => requestsQuery.data || [], [requestsQuery.data]);
+
+  const counts = useMemo(() => {
+    const c = { All: requests.length };
+    for (const s of STATUSES) c[s.value] = requests.filter((r) => r.approvalStatus === s.value).length;
+    return c;
+  }, [requests]);
 
   const organisationOptions = useMemo(() => {
-    const names = new Set((requestsQuery.data || []).map((r) => r.organisation).filter(Boolean));
+    const names = new Set(requests.map((r) => r.organisation).filter((n) => n && n !== '—'));
     return ['All', ...Array.from(names).sort((a, b) => a.localeCompare(b))];
-  }, [requestsQuery.data]);
+  }, [requests]);
 
   const rows = useMemo(() => {
-    const requests = requestsQuery.data || [];
     const term = search.trim().toLowerCase();
-    const filtered = requests.filter((r) => {
+    return requests.filter((r) => {
       const matchesSearch =
-        !term ||
-        r.name.toLowerCase().includes(term) ||
-        r.email.toLowerCase().includes(term) ||
-        r.role.toLowerCase().includes(term) ||
-        r.organisation.toLowerCase().includes(term);
+        !term || [r.name, r.email, r.role, r.organisation].some((v) => String(v || '').toLowerCase().includes(term));
       const matchesStatus = statusFilter === 'All' || r.approvalStatus === statusFilter;
       const matchesOrganisation = organisationFilter === 'All' || r.organisation === organisationFilter;
       return matchesSearch && matchesStatus && matchesOrganisation;
     });
-    return filtered.map((request, index) => ({ ...request, serialNo: index + 1 }));
-  }, [requestsQuery.data, search, statusFilter, organisationFilter]);
+  }, [requests, search, statusFilter, organisationFilter]);
+
+  const filtering = Boolean(search.trim()) || statusFilter !== 'All' || organisationFilter !== 'All';
 
   const columns = [
     {
-      key: 'serialNo',
-      header: 'SR NO',
-      width: 70,
-      render: (r) => <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.serialNo}</Typography>,
-    },
-    {
       key: 'name',
-      header: 'NAME',
-      render: (r) => <b>{r.name}</b>,
-    },
-    {
-      key: 'email',
-      header: 'EMAIL ID',
-      render: (r) => r.email,
+      header: 'APPLICANT',
+      sortValue: (r) => r.name,
+      render: (r) => <IdentityCell name={r.name} secondary={r.email} />,
     },
     {
       key: 'phone',
-      header: 'PHONE NUMBER',
-      sx: { whiteSpace: 'nowrap' },
+      header: 'PHONE',
       render: (r) => (
-        <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
-          {r.phone}
+        <Box component="span" sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+          {r.phone || '—'}
         </Box>
       ),
     },
     {
       key: 'role',
-      header: 'ROLE',
-      render: (r) => r.role,
+      header: 'ROLE · ORGANISATION',
+      sortValue: (r) => r.role,
+      render: (r) => (
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontSize: 13.5, fontWeight: 500 }}>{r.role}</Typography>
+          <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{r.organisation}</Typography>
+        </Box>
+      ),
     },
     {
-      key: 'organisation',
-      header: 'ORGANISATION',
-      render: (r) => r.organisation,
+      key: 'createdAt',
+      header: 'REQUESTED',
+      sortValue: (r) => r.createdAt || '',
+      render: (r) => (
+        <Typography sx={{ fontSize: 13, color: 'text.secondary', whiteSpace: 'nowrap' }}>{r.createdAtLabel}</Typography>
+      ),
     },
     {
       key: 'status',
       header: 'STATUS',
-      width: 130,
-      align: 'center',
+      width: 120,
+      render: (r) => <StatusChip label={r.statusLabel} tone={USER_REQUEST_STATUS_TONE[r.approvalStatus] || 'neutral'} />,
+    },
+    {
+      key: 'open',
+      header: '',
+      width: 110,
+      align: 'right',
       render: (r) => (
-        <StatusChip label={r.statusLabel} tone={USER_REQUEST_STATUS_TONE[r.approvalStatus] || 'neutral'} />
+        <Button
+          size="small"
+          variant={r.approvalStatus === 'PENDING' ? 'contained' : 'text'}
+          endIcon={<EastIcon sx={{ fontSize: 15 }} />}
+          onClick={(e) => {
+            e.stopPropagation();
+            navigate(`/user-requests/${r.id}`);
+          }}
+          sx={{ textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap' }}
+        >
+          {r.approvalStatus === 'PENDING' ? 'Review' : 'View'}
+        </Button>
       ),
     },
   ];
@@ -93,40 +121,42 @@ export function UserRequestsListPage() {
     <>
       <PageHeader
         title="User Requests"
-        subtitle="Review, approve, and manage public account requests across the organisation."
+        subtitle="People who asked for an account. Review each request, then approve or reject it."
       />
 
-      <Stack direction="row" spacing={1.5} flexWrap="wrap" sx={{ mb: 2, alignItems: 'center' }}>
-        <Box sx={{ flex: '1 1 240px' }}>
-          <SearchField
-            value={search}
-            onChange={setSearch}
-            placeholder="Search by name, email, role, organisation…"
-          />
-        </Box>
+      {requests.length ? (
+        <StatStrip
+          sx={{ mb: 2.5 }}
+          stats={[
+            { label: 'Requests', value: counts.All, note: 'All time' },
+            { label: 'Pending', value: counts.PENDING, note: counts.PENDING ? 'Waiting for review' : 'Nothing waiting' },
+            { label: 'Approved', value: counts.APPROVED, note: 'Can sign in' },
+            { label: 'Rejected', value: counts.REJECTED, note: 'Not given access' },
+          ]}
+        />
+      ) : null}
 
-        <Select
-          size="small"
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 2, alignItems: { md: 'center' } }}>
+        <FilterChips
+          ariaLabel="Request status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          sx={{ minWidth: 150 }}
-        >
-          {STATUS_FILTERS.map((option) => (
-            <MenuItem key={option.value} value={option.value}>
-              {option.label}
-            </MenuItem>
-          ))}
-        </Select>
-
+          onChange={setStatusFilter}
+          options={[{ value: 'All', label: 'All', count: counts.All }, ...STATUSES.map((s) => ({ ...s, count: counts[s.value] }))]}
+        />
+        <Box sx={{ flex: 1 }} />
+        <Box sx={{ width: { xs: '100%', md: 300 } }}>
+          <SearchField value={search} onChange={setSearch} placeholder="Search name, email, role…" />
+        </Box>
         <Select
           size="small"
           value={organisationFilter}
           onChange={(e) => setOrganisationFilter(e.target.value)}
-          sx={{ minWidth: 180 }}
+          sx={{ minWidth: 190 }}
+          inputProps={{ 'aria-label': 'Organisation' }}
         >
           {organisationOptions.map((name) => (
             <MenuItem key={name} value={name}>
-              {name === 'All' ? 'All Organisations' : name}
+              {name === 'All' ? 'All organisations' : name}
             </MenuItem>
           ))}
         </Select>
@@ -139,10 +169,35 @@ export function UserRequestsListPage() {
         isLoading={requestsQuery.isPending}
         error={requestsQuery.isError ? requestsQuery.error : null}
         onRetry={requestsQuery.refetch}
-        emptyTitle="No user requests found"
-        emptyDescription="Public account requests will appear here once submitted."
+        defaultSort={{ key: 'createdAt', direction: 'desc' }}
+        emptyTitle={filtering ? 'No requests match' : 'No requests yet'}
+        emptyDescription={
+          filtering
+            ? 'Try another status, organisation or search.'
+            : 'When someone asks for an account on the sign-up page, their request appears here for review.'
+        }
+        emptyAction={
+          filtering ? (
+            <Button
+              size="small"
+              onClick={() => {
+                setSearch('');
+                setStatusFilter('All');
+                setOrganisationFilter('All');
+              }}
+              sx={{ textTransform: 'none', fontWeight: 600 }}
+            >
+              Clear filters
+            </Button>
+          ) : null
+        }
         onRowClick={(row) => navigate(`/user-requests/${row.id}`)}
       />
+      {rows.length && filtering ? (
+        <Typography sx={{ mt: 1, fontSize: 12.5, color: 'text.secondary' }}>
+          Showing {plural(rows.length, 'request')} of {requests.length}.
+        </Typography>
+      ) : null}
     </>
   );
 }

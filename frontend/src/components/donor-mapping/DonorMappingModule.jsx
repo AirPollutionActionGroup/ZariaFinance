@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { DonorDetailDrawer } from "./DonorDetailDrawer";
 import { donorRecords } from "./donorMappingData";
 import { formatCompactCroreFromLakhs, formatLakhs } from "./formatters";
-import { RoleList } from "../RoleList";
 
 function StatCard({ label, value, dark = false }) {
   return (
@@ -272,7 +271,6 @@ export function DonorMappingModule({ user, onSignOut }) {
             />
           </section>
 
-          <RoleList />
 
           <DonorTable
             donors={filteredDonors}

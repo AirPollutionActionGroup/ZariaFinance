@@ -34,6 +34,7 @@ function compareValues(a, b) {
  * rows and a smaller title for tables embedded in a detail page.
  * Handles the four canonical states (loading / error / empty / data) so
  * every list page behaves identically.
+ * `emptyAction` renders under the empty message (e.g. a "Create the first …" button).
  * `flat` drops the card (border, radius, shadow) for a table set inside another panel.
  */
 export function DataTable({
@@ -45,6 +46,7 @@ export function DataTable({
   onRetry,
   emptyTitle = 'Nothing here yet',
   emptyDescription = '',
+  emptyAction = null,
   title = null,
   actions = null,
   dense = false,
@@ -92,7 +94,7 @@ export function DataTable({
         </Stack>
       ) : null}
       {rows.length === 0 ? (
-        <EmptyState title={emptyTitle} description={emptyDescription} compact={dense} />
+        <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} compact={dense} />
       ) : (
         <TableContainer sx={{ overflowX: 'auto' }}>
           <Table size={dense ? 'small' : 'medium'}>

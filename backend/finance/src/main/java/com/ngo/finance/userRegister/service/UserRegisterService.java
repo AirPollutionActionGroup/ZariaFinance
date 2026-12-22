@@ -1,22 +1,22 @@
 package com.ngo.finance.userRegister.service;
 
-import com.ngo.finance.userRegister.dto.AddUserRegisterDto;
-import com.ngo.finance.userRegister.dto.UserRegisterDto;
+import com.ngo.finance.userRegister.dto.request.CreateUserRegisterRequest;
+import com.ngo.finance.userRegister.dto.response.UserRegisterResponse;
 import java.util.List;
 
 public interface UserRegisterService {
 
-    UserRegisterDto registerUser(AddUserRegisterDto addUserRegisterDto);
+    UserRegisterResponse register(CreateUserRegisterRequest request);
 
-    void deleteUser(Long userId);
+    boolean usernameExists(String username);
 
-    UserRegisterDto getUserById(Long userId);
+    List<UserRegisterResponse> listAll();
 
-    List<UserRegisterDto> getAllUsers();
+    UserRegisterResponse getById(Long id);
 
-    Boolean userNameVerified(String userName);
+    UserRegisterResponse approve(Long id);
 
-    List<UserRegisterDto> getPendingUsers();
+    UserRegisterResponse reject(Long id);
 
-    UserRegisterDto approveRejectUser(Long userId, Long primaryId, Integer approveReject);
+    UserRegisterResponse login(String username, String password);
 }

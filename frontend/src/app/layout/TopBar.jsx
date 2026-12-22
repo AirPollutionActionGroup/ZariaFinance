@@ -14,6 +14,7 @@ const ROLE_LABELS = {
   [ROLES.CEO]: 'CEO',
   [ROLES.FINANCE_OFFICER]: 'Accounts / Finance Officer',
   [ROLES.FUNDRAISING_LEAD]: 'Fund Raising Lead',
+  [ROLES.HR]: 'HR',
 };
 
 /** Short access descriptor shown under the role, mirroring the design preview. */
@@ -21,6 +22,7 @@ const ROLE_ACCESS = {
   [ROLES.CEO]: 'full access · approver',
   [ROLES.FINANCE_OFFICER]: 'full edit · approver',
   [ROLES.FUNDRAISING_LEAD]: 'edit · submit',
+  [ROLES.HR]: 'employees',
 };
 
 /** Top application bar: identity, review-mode flag, theme toggle and sign-out. */
