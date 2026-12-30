@@ -1,19 +1,23 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '../../../core/auth/AuthContext.jsx';
 import { ROLES, USER_STATUS } from '../../../core/permissions/permissions.js';
-import { financialYear, STORAGE_KEY } from '../lib/voucherStore.js';
+import { financialYearCode, STORAGE_KEY } from '../lib/voucherStore.js';
 import { todayIso } from '../components/VoucherParts.jsx';
 import { VoucherDetailPage } from './VoucherDetailPage.jsx';
 import { VoucherFormPage } from './VoucherFormPage.jsx';
 import { VoucherListPage } from './VoucherListPage.jsx';
 
+// The pages talk to the server; these tests use the same API kept in localStorage.
+vi.mock('../api/voucherApi.js', () => import('../api/voucherApi.local.js'));
+vi.mock('../../payment-master/api/paymentMasterApi.js', () => import('../../payment-master/api/paymentMasterApi.local.js'));
+
 function renderAt(path) {
   window.sessionStorage.setItem('zariya.session.v1', JSON.stringify({ name: 'Asha', role: Object.values(ROLES)[0], status: USER_STATUS.APPROVED }));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const routes = ['receipt', 'payment', 'journal'].flatMap((t) => [
+  const routes = ['receipt', 'payment', 'journal', 'contra'].flatMap((t) => [
     <Route key={`${t}-list`} path={`/${t}-vouchers`} element={<VoucherListPage type={t} />} />,
     <Route key={`${t}-new`} path={`/${t}-vouchers/new`} element={<VoucherFormPage type={t} />} />,
     <Route key={`${t}-detail`} path={`/${t}-vouchers/:id`} element={<VoucherDetailPage type={t} />} />,
@@ -36,7 +40,7 @@ async function pickLedger(input, name) {
   fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }));
 }
 
-const fy = financialYear(todayIso());
+const fy = financialYearCode(todayIso());
 
 describe('voucher pages', () => {
   beforeEach(() => {
@@ -46,7 +50,7 @@ describe('voucher pages', () => {
 
   it('records a cash payment and shows it as a double entry', async () => {
     renderAt('/payment-vouchers/new');
-    expect(await screen.findByText(`PV/${fy}/0001`)).toBeInTheDocument();
+    expect(await screen.findByText(`PVLC${fy}-0001`)).toBeInTheDocument();
     expect(document.getElementById('vf-tallyVoucherType')).toHaveTextContent('Payment');
     expect(document.getElementById('vf-tallyVoucherNo')).toHaveValue('');
 
@@ -57,7 +61,7 @@ describe('voucher pages', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /Narration/ }), { target: { value: 'December rent' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
 
-    expect(await screen.findByRole('heading', { name: `PV/${fy}/0001` })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: `PVLC${fy}-0001` })).toBeInTheDocument();
     const table = within(screen.getByRole('table'));
     expect(table.getByText('Office Rent')).toBeInTheDocument();
     expect(table.getByText('Cash')).toBeInTheDocument();
@@ -68,7 +72,7 @@ describe('voucher pages', () => {
 
   it('won’t save an unbalanced entry; entries can be added, copied and removed', async () => {
     renderAt('/journal-vouchers/new');
-    expect(await screen.findByText(`JV/${fy}/0001`)).toBeInTheDocument();
+    expect(await screen.findByText(`JVLC${fy}-0001`)).toBeInTheDocument();
     expect(document.getElementById('vf-tallyVoucherType')).toHaveTextContent('Journal');
     expect(document.getElementById('vf-tallyVoucherNo')).toHaveValue('');
     expect(screen.getByText('Entry 1')).toBeInTheDocument();
@@ -122,7 +126,7 @@ describe('voucher pages', () => {
       ]),
     );
     renderAt('/payment-vouchers/new');
-    expect(await screen.findByText(`PV/${fy}/0001`)).toBeInTheDocument();
+    expect(await screen.findByText(`PVLC${fy}-0001`)).toBeInTheDocument();
     // In the LC book there is nothing to pay.
     fireEvent.click(screen.getByRole('button', { name: /Pay against a journal/ }));
     expect(await screen.findByText(/No journal in the LC book/)).toBeInTheDocument();
@@ -150,14 +154,14 @@ describe('voucher pages', () => {
     fireEvent.change(document.getElementById('vf-lines-0-amount'), { target: { value: '400' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
 
-    expect(await screen.findByRole('heading', { name: `PV/${fy}/0001` })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: `PVFC${fy}-0001` })).toBeInTheDocument();
     const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY)).find((v) => v.type === 'payment');
     expect(saved).toMatchObject({ book: 'FC', lines: [{ amount: 400, against: { voucherId: 'v-j', lineId: 'jl-2', number: 'JV/2026-27/0001' } }] });
 
     fireEvent.click(screen.getByRole('link', { name: 'JV/2026-27/0001' }));
     expect(await screen.findByText('₹400.00 paid of ₹1,000.00 payable')).toBeInTheDocument();
     expect(screen.getByText('₹600.00 open')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: `PV/${fy}/0001` })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: `PVFC${fy}-0001` })).toBeInTheDocument();
   }, 40000);
 
   it('shows a journal’s entries grouped, each with its donor / fund', async () => {
@@ -215,5 +219,93 @@ describe('voucher pages', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel voucher' }));
     expect(await screen.findByText(/Cancelled: Entered twice/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument());
+  }, 30000);
+
+  it('filters receipts by donor from the summary tiles and a row, and clears the filters', async () => {
+    const r = (id, number, date, donor, status = 'POSTED') => ({
+      id,
+      type: 'receipt',
+      number,
+      date,
+      book: 'LC',
+      accountId: 'l-cash',
+      mode: 'Cash',
+      reference: '',
+      narration: '',
+      lines: [{ ledgerId: 'd-l-donations', side: 'Cr', amount: 1000, note: '' }],
+      funding: donor ? { donorId: donor[0], donorName: donor[1], fundLabel: 'FP-1' } : null,
+      status,
+    });
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        r('v-1', 'RV/2026-27/0001', '2026-11-01', [7, 'Asha Trust']),
+        r('v-2', 'RV/2026-27/0002', '2026-11-02', [8, 'Mehta Foundation']),
+        r('v-3', 'RV/2026-27/0003', '2026-11-03', null),
+        r('v-4', 'RV/2026-27/0004', '2026-11-04', [7, 'Asha Trust'], 'CANCELLED'),
+      ]),
+    );
+    renderAt('/receipt-vouchers');
+    expect(await screen.findByText('RV/2026-27/0001')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Cancelled\s*1/ })).toBeInTheDocument();
+
+    // A tile filters to receipts without a donor; clicking it again clears that.
+    fireEvent.click(screen.getByRole('button', { name: 'Show receipts not linked to a donor' }));
+    expect(screen.getByText('RV/2026-27/0003')).toBeInTheDocument();
+    expect(screen.queryByText('RV/2026-27/0001')).not.toBeInTheDocument();
+    expect(screen.getByText('1 of 4 vouchers · posted total')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show receipts not linked to a donor' }));
+    expect(screen.getByText('RV/2026-27/0001')).toBeInTheDocument();
+
+    // The donor in a row filters to its receipts; Posted narrows further; Clear all resets.
+    fireEvent.click(within(screen.getByRole('table')).getAllByTitle("Show only Asha Trust's receipts")[0]);
+    expect(screen.getByText('Donor: Asha Trust')).toBeInTheDocument();
+    expect(screen.queryByText('RV/2026-27/0002')).not.toBeInTheDocument();
+    expect(screen.getByText('RV/2026-27/0004')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Posted/ }));
+    expect(screen.queryByText('RV/2026-27/0004')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    expect(screen.getByText('RV/2026-27/0002')).toBeInTheDocument();
+    expect(screen.getByText('RV/2026-27/0004')).toBeInTheDocument();
+
+    // A month bar of the summary chart shows that month; clicking it again shows all dates.
+    fireEvent.click(screen.getByRole('button', { name: /^Oct 2026:/ }));
+    expect(screen.getByRole('button', { name: 'Date: Custom range, 01 Oct 2026 – 31 Oct 2026' })).toBeInTheDocument();
+    expect(screen.queryByText('RV/2026-27/0001')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Oct 2026:/ }));
+    expect(screen.getByText('RV/2026-27/0001')).toBeInTheDocument();
+  }, 30000);
+
+  it('filters contras by kind and by an account, from the filter bar, the summary and a row', async () => {
+    const c = (id, number, date, from, to) => ({ id, type: 'contra', number, date, accountId: from, mode: 'Cash', reference: '', narration: '', lines: [{ ledgerId: to, side: 'Dr', amount: 1000, note: '' }], status: 'POSTED' });
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        c('c-1', 'CV/2026-27/0001', '2026-11-01', 'l-cash', 'd-l-local-bank-account'),
+        c('c-2', 'CV/2026-27/0002', '2026-11-02', 'd-l-local-bank-account', 'd-l-petty-cash'),
+        c('c-3', 'CV/2026-27/0003', '2026-11-03', 'd-l-fcra-designated-account', 'd-l-fcra-utilisation-account'),
+      ]),
+    );
+    renderAt('/contra-vouchers');
+    expect(await screen.findByText('CV/2026-27/0003')).toBeInTheDocument();
+
+    // The Kind control in the filter bar.
+    fireEvent.click(screen.getByRole('radio', { name: /^Deposit/ }));
+    expect(screen.getByText('CV/2026-27/0001')).toBeInTheDocument();
+    expect(screen.queryByText('CV/2026-27/0002')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /^All kinds/ }));
+
+    // An account in a row shows every transfer it is on, from either side.
+    fireEvent.click(within(screen.getByRole('table')).getAllByTitle("Show only Local Bank Account's transfers")[0]);
+    expect(screen.getByText('Account: Local Bank Account')).toBeInTheDocument();
+    expect(screen.getByText('CV/2026-27/0001')).toBeInTheDocument();
+    expect(screen.getByText('CV/2026-27/0002')).toBeInTheDocument();
+    expect(screen.queryByText('CV/2026-27/0003')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+
+    // A kind pill in the summary.
+    fireEvent.click(screen.getByRole('button', { name: 'Show bank → bank' }));
+    expect(screen.getByText('CV/2026-27/0003')).toBeInTheDocument();
+    expect(screen.queryByText('CV/2026-27/0001')).not.toBeInTheDocument();
   }, 30000);
 });

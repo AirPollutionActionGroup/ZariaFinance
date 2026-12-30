@@ -1,9 +1,11 @@
 package com.ngo.finance.funding.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -16,14 +18,14 @@ import com.ngo.finance.funding.dto.CreateFundProfileRequest;
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.DisbursementRuleItem;
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.ReleaseCriterionItem;
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
+import com.ngo.finance.donor.dto.request.UpdateDonorRequest;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.funding.entity.GrantAgreement;
+import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.common.enums.FundClass;
 import com.ngo.finance.common.enums.FundMode;
 import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.donor.repository.DonorRepository;
-import com.ngo.finance.funding.repository.GrantRepository;
 import com.ngo.finance.funding.dto.FundingRequest;
 import com.ngo.finance.funding.dto.FundingRequest.AgreementPart;
 import com.ngo.finance.masters.donortype.repository.DonorTypeMasterRepository;
@@ -60,9 +62,6 @@ public class FundingControllerIntegrationTest {
 
     @Autowired
     private DonorFundProfileRepository profileRepository;
-
-    @Autowired
-    private GrantRepository grantRepository;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
@@ -132,13 +131,41 @@ public class FundingControllerIntegrationTest {
                         .donorId(donor.getId()).terms(terms()).agreement(agreement()).build())
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.stage").value("PENDING"))
-                .andExpect(jsonPath("$.terms.profileCode").value(matchesPattern("FP-\\d{4}-\\d{3,}")))
+                .andExpect(jsonPath("$.terms.profileCode").value(matchesPattern("FPLC-\\d{4}-\\d{3,}")))
                 .andExpect(jsonPath("$.agreement.grantCode").doesNotExist())
                 .andExpect(jsonPath("$.agreement.legacyCode").doesNotExist())
                 .andExpect(jsonPath("$.agreement.fundProfileId").isNumber())
                 .andExpect(jsonPath("$.agreement.totalGrantAmount").value(200000.00))
-                .andExpect(jsonPath("$.agreement.agreementName")
-                        .value("Funding Donor C1 · Clean air outreach · FY 2026-27"));
+                .andExpect(jsonPath("$.agreement.agreementName").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser
+    void testForeignDonorGetsAnFcCodeAndKeepsItsStatus() throws Exception {
+        // Foreign = FCRA applies or the FC book; an FCRA donor in the INR book needs no foreign currency.
+        DonorMaster donor = seedDonor("C9", FundSourceDomicile.DOMESTIC);
+        donor.setFcraApplicable(true);
+        donor = donorRepository.save(donor);
+
+        JsonNode created = body(send(post("/api/v1/funding"), FundingRequest.builder()
+                        .donorId(donor.getId()).terms(terms()).build())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.terms.profileCode").value(matchesPattern("FPFC-\\d{4}-\\d{3,}"))));
+        String code = created.at("/terms/profileCode").asText();
+        assertThat(created.at("/terms/disbursementRules/0/trancheCriteria/0/trancheCode").asText())
+                .isEqualTo(code + "-T1");
+
+        // The code says FC, so the donor can't become local while it has funding.
+        UpdateDonorRequest toLocal = new UpdateDonorRequest();
+        toLocal.setDonorName(donor.getDonorName());
+        toLocal.setFundSourceDomicile(FundSourceDomicile.DOMESTIC);
+        toLocal.setFcraApplicable(false);
+        toLocal.setEmail(donor.getEmail());
+        mockMvc.perform(put("/api/v1/donors/" + donor.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(toLocal)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.fundSourceDomicile").exists());
     }
 
     /** Grant codes are retired: an agreement is known by its funding record (FP-…) and its name. */
@@ -158,9 +185,43 @@ public class FundingControllerIntegrationTest {
 
         mockMvc.perform(get("/api/v1/funding").param("donorId", donor.getId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].grantId").isNumber())
+                .andExpect(jsonPath("$[0].hasAgreement").value(true))
                 .andExpect(jsonPath("$[0].grantCode").doesNotExist())
                 .andExpect(jsonPath("$[0].legacyCode").doesNotExist());
+    }
+
+    /**
+     * The agreement lives on the funding record's own row: it has no id of its own
+     * (agreement.id is the record's id), and its amount follows the payment schedule.
+     */
+    @Test
+    @WithMockUser
+    void testAgreementIsPartOfTheFundingRecord() throws Exception {
+        DonorMaster donor = seedDonor("C21", FundSourceDomicile.DOMESTIC);
+        long termsOnly = body(send(post("/api/v1/funding"),
+                FundingRequest.builder().donorId(donor.getId()).terms(terms()).build())).get("id").asLong();
+        long signed = body(send(post("/api/v1/funding"),
+                FundingRequest.builder().donorId(donor.getId()).terms(terms()).agreement(agreement()).build()))
+                .get("id").asLong();
+
+        mockMvc.perform(get("/api/v1/funding/{id}", signed))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.agreement.id").value(signed))
+                .andExpect(jsonPath("$.agreement.fundProfileId").value(signed))
+                .andExpect(jsonPath("$.agreement.totalGrantAmount").value(200000.00))
+                .andExpect(jsonPath("$.agreement.isActive").value(true));
+        mockMvc.perform(get("/api/v1/funding/{id}", termsOnly))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stage").value("TERMS"))
+                .andExpect(jsonPath("$.agreement").doesNotExist());
+
+        assertThat(profileRepository.findById(termsOnly).orElseThrow().getAgreement()).isNull();
+        assertThat(profileRepository.findById(signed).orElseThrow().getAgreement().getAmount())
+                .isEqualByComparingTo("200000");
+
+        // A status step on a terms-only record has nothing to act on.
+        mockMvc.perform(patch("/api/v1/funding/{id}/approve", termsOnly).with(csrf()))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -218,7 +279,7 @@ public class FundingControllerIntegrationTest {
                 .andExpect(jsonPath("$.errors['agreement.agreementDocumentPath']").exists())
                 .andExpect(jsonPath("$.errors['agreement.endDate']").exists());
 
-        org.assertj.core.api.Assertions.assertThat(profileRepository.findByDonorId(donor.getId())).isEmpty();
+        assertThat(profileRepository.findByDonorId(donor.getId())).isEmpty();
     }
 
     @Test
@@ -270,7 +331,7 @@ public class FundingControllerIntegrationTest {
 
     @Test
     @WithMockUser
-    void testUpdateAddsAnAgreementThenKeepsItsNameAndApproval() throws Exception {
+    void testUpdateAddsAnAgreementThenKeepsItsDocumentAndApproval() throws Exception {
         DonorMaster donor = seedDonor("C8", FundSourceDomicile.DOMESTIC);
         long id = body(send(post("/api/v1/funding"),
                 FundingRequest.builder().donorId(donor.getId()).terms(terms()).build())).get("id").asLong();
@@ -282,9 +343,9 @@ public class FundingControllerIntegrationTest {
                 .andExpect(jsonPath("$.stage").value("PENDING"));
 
         // 2 · approve it, then edit the terms and agreement again
-        GrantAgreement grant = grantRepository.findByFundProfileId(id).get(0);
-        grant.setIsApproved(1);
-        grantRepository.save(grant);
+        DonorFundProfile record = profileRepository.findById(id).orElseThrow();
+        record.getAgreement().setApprovalStatus(1);
+        profileRepository.save(record);
 
         CreateFundProfileRequest renamed = terms();
         renamed.setPurpose("A different purpose");
@@ -295,8 +356,6 @@ public class FundingControllerIntegrationTest {
                         .donorId(donor.getId()).terms(renamed).agreement(noNewDocument).build())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stage").value("APPROVED"))
-                .andExpect(jsonPath("$.agreement.agreementName")
-                        .value("Funding Donor C8 · Clean air outreach · FY 2026-27"))
                 .andExpect(jsonPath("$.agreement.agreementDocumentPath").value("signed-agreement.pdf"))
                 .andExpect(jsonPath("$.terms.purpose").value("A different purpose"));
     }
@@ -374,9 +433,9 @@ public class FundingControllerIntegrationTest {
         long id = body(send(post("/api/v1/funding"), create).andExpect(status().isCreated())).get("id").asLong();
 
         JsonNode h = history(id);
-        org.assertj.core.api.Assertions.assertThat(h.size()).isEqualTo(1);
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("action").asText()).isEqualTo("CREATED");
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("changedBy").asText()).isEqualTo("Asha");
+        assertThat(h.size()).isEqualTo(1);
+        assertThat(h.get(0).get("action").asText()).isEqualTo("CREATED");
+        assertThat(h.get(0).get("changedBy").asText()).isEqualTo("Asha");
 
         // An edit: one entry, the changed field with its old and new value, the reason and who made it.
         CreateFundProfileRequest edited = keepSavedIds(terms(), id);
@@ -385,28 +444,28 @@ public class FundingControllerIntegrationTest {
                 .actor("Ravi").changeNote("Donor asked to extend the scope").build())
                 .andExpect(status().isOk());
         h = history(id);
-        org.assertj.core.api.Assertions.assertThat(h.size()).isEqualTo(2);
+        assertThat(h.size()).isEqualTo(2);
         JsonNode edit = h.get(0);
-        org.assertj.core.api.Assertions.assertThat(edit.get("action").asText()).isEqualTo("UPDATED");
-        org.assertj.core.api.Assertions.assertThat(edit.get("changedBy").asText()).isEqualTo("Ravi");
-        org.assertj.core.api.Assertions.assertThat(edit.get("note").asText()).isEqualTo("Donor asked to extend the scope");
-        org.assertj.core.api.Assertions.assertThat(edit.get("changes").size()).as(edit.get("changes").toString()).isEqualTo(1);
-        org.assertj.core.api.Assertions.assertThat(edit.get("changes").get(0).get("field").asText()).isEqualTo("Purpose");
-        org.assertj.core.api.Assertions.assertThat(edit.get("changes").get(0).get("from").asText()).isEqualTo("Clean air outreach");
-        org.assertj.core.api.Assertions.assertThat(edit.get("changes").get(0).get("to").asText()).isEqualTo("Clean air outreach — phase 2");
+        assertThat(edit.get("action").asText()).isEqualTo("UPDATED");
+        assertThat(edit.get("changedBy").asText()).isEqualTo("Ravi");
+        assertThat(edit.get("note").asText()).isEqualTo("Donor asked to extend the scope");
+        assertThat(edit.get("changes").size()).as(edit.get("changes").toString()).isEqualTo(1);
+        assertThat(edit.get("changes").get(0).get("field").asText()).isEqualTo("Purpose");
+        assertThat(edit.get("changes").get(0).get("from").asText()).isEqualTo("Clean air outreach");
+        assertThat(edit.get("changes").get(0).get("to").asText()).isEqualTo("Clean air outreach — phase 2");
 
         // Saving again with nothing changed writes nothing.
         send(put("/api/v1/funding/{id}", id), FundingRequest.builder().donorId(donor.getId()).terms(edited).actor("Ravi").build())
                 .andExpect(status().isOk());
-        org.assertj.core.api.Assertions.assertThat(history(id).size()).isEqualTo(2);
+        assertThat(history(id).size()).isEqualTo(2);
 
         // Recording the agreement later is one "Agreement recorded" entry.
         send(put("/api/v1/funding/{id}", id), FundingRequest.builder().donorId(donor.getId()).terms(edited)
                 .agreement(agreement()).actor("Ravi").build())
                 .andExpect(status().isOk());
         h = history(id);
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("action").asText()).isEqualTo("AGREEMENT_ADDED");
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("changes").get(0).get("to").asText()).matches("Agreement · signed 10 Nov 2026.*");
+        assertThat(h.get(0).get("action").asText()).isEqualTo("AGREEMENT_ADDED");
+        assertThat(h.get(0).get("changes").get(0).get("to").asText()).matches("Agreement · signed 10 Nov 2026.*");
 
         // Approving the agreement is a status step with its remarks.
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
@@ -414,11 +473,11 @@ public class FundingControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"remarks\":\"Checked against the signed copy\"}"))
                 .andExpect(status().isNoContent());
         h = history(id);
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("action").asText()).isEqualTo("APPROVED");
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("changedBy").asText()).isEqualTo("Meera");
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("note").asText()).isEqualTo("Checked against the signed copy");
-        org.assertj.core.api.Assertions.assertThat(h.get(0).get("changes").get(0).get("to").asText()).isEqualTo("Approved");
-        org.assertj.core.api.Assertions.assertThat(h.size()).isEqualTo(4);
+        assertThat(h.get(0).get("action").asText()).isEqualTo("APPROVED");
+        assertThat(h.get(0).get("changedBy").asText()).isEqualTo("Meera");
+        assertThat(h.get(0).get("note").asText()).isEqualTo("Checked against the signed copy");
+        assertThat(h.get(0).get("changes").get(0).get("to").asText()).isEqualTo("Approved");
+        assertThat(h.size()).isEqualTo(4);
     }
 
     /** Puts the saved rule and tranche ids on a fresh request, as the edit form does — so they are kept, not replaced. */
@@ -445,10 +504,10 @@ public class FundingControllerIntegrationTest {
                 .andExpect(status().isOk());
 
         JsonNode change = history(id).get(0).get("changes");
-        org.assertj.core.api.Assertions.assertThat(change.size()).as(change.toString()).isEqualTo(1);
-        org.assertj.core.api.Assertions.assertThat(change.get(0).get("section").asText()).startsWith("Tranche 2");
-        org.assertj.core.api.Assertions.assertThat(change.get(0).get("field").asText()).isEqualTo("Expected release date");
-        org.assertj.core.api.Assertions.assertThat(change.get(0).get("from").asText()).isEqualTo("01 Mar 2027");
-        org.assertj.core.api.Assertions.assertThat(change.get(0).get("to").asText()).isEqualTo("31 Mar 2027");
+        assertThat(change.size()).as(change.toString()).isEqualTo(1);
+        assertThat(change.get(0).get("section").asText()).startsWith("Tranche 2");
+        assertThat(change.get(0).get("field").asText()).isEqualTo("Expected release date");
+        assertThat(change.get(0).get("from").asText()).isEqualTo("01 Mar 2027");
+        assertThat(change.get(0).get("to").asText()).isEqualTo("31 Mar 2027");
     }
 }

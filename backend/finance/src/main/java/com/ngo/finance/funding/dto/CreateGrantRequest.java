@@ -4,7 +4,6 @@ import com.ngo.finance.funding.enums.GrantStatus;
 import com.ngo.finance.funding.validator.annotation.ValidGrantDates;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import lombok.AllArgsConstructor;
@@ -29,9 +28,6 @@ public class CreateGrantRequest {
 
     @NotNull(message = "Fund profile is required")
     private Long fundProfileId;
-
-    @NotBlank(message = "Agreement name is required")
-    private String agreementName;
 
     @NotNull(message = "Agreement date is required")
     private LocalDate agreementDate;

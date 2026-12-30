@@ -76,14 +76,13 @@ public class FundingChangeLogService {
 
     /** A status step on the agreement (approve, hold, resume, complete, close, activate). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordStatus(Long profileId, Long grantId, FundingChangeAction action, String from, String to,
+    public void recordStatus(Long profileId, FundingChangeAction action, String from, String to,
                              String note, String actor) {
         if (profileId == null) {
             return; // an agreement without a funding record has no history page
         }
         repository.save(FundingChangeLog.builder()
                 .fundProfileId(profileId)
-                .grantId(grantId)
                 .changeGroup(newGroup())
                 .action(action)
                 .section("Status")
@@ -136,7 +135,6 @@ public class FundingChangeLogService {
                                         String section, String label, String from, String to, String note, String actor) {
         return FundingChangeLog.builder()
                 .fundProfileId(profileId)
-                .grantId(agreement != null ? agreement.getId() : null)
                 .changeGroup(group)
                 .action(action)
                 .section(section)

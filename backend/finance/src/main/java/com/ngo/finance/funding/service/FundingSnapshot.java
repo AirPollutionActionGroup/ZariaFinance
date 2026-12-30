@@ -144,7 +144,6 @@ public final class FundingSnapshot {
 
     private void readAgreement(GrantDetailsResponse a) {
         String s = "Agreement";
-        put("ga.name", s, "Agreement name", a.getAgreementName());
         put("ga.date", s, "Signed on", date(a.getAgreementDate()));
         put("ga.start", s, "Start date", date(a.getStartDate()));
         put("ga.end", s, "End date", date(a.getEndDate()));

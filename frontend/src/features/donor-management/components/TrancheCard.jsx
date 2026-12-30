@@ -151,7 +151,7 @@ export function TrancheCard({
   }, [derivedInr, path, setValue, received]);
   const foreignLabel = fx && Number(tranche?.fcAmount) > 0 ? formatForeign(fx.currency, tranche.fcAmount) : null;
 
-  // Saved tranches carry a permanent code (FP-2026-001-T2): the badge shows its
+  // Saved tranches carry a permanent code (FPLC-2627-001-T2): the badge shows its
   // number, which needn't match the position. Unsaved ones get theirs on save.
   const code = tranche?.trancheCode || '';
   const tag = code ? code.slice(code.lastIndexOf('-') + 1) : 'NEW';

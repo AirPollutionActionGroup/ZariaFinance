@@ -3,7 +3,7 @@ import { InputAdornment, TextField } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 
 /** Debounced search input used by list pages. */
-export function SearchField({ value, onChange, placeholder = 'Search…', delayMs = 300, size }) {
+export function SearchField({ value, onChange, placeholder = 'Search…', delayMs = 300, size, inputRef, endAdornment = null, ariaLabel }) {
   const [draft, setDraft] = useState(value ?? '');
   const timerRef = useRef(null);
 
@@ -23,13 +23,16 @@ export function SearchField({ value, onChange, placeholder = 'Search…', delayM
       placeholder={placeholder}
       fullWidth
       size={size}
+      inputRef={inputRef}
       slotProps={{
+        htmlInput: ariaLabel ? { 'aria-label': ariaLabel } : undefined,
         input: {
           startAdornment: (
             <InputAdornment position="start">
               <SearchIcon fontSize="small" />
             </InputAdornment>
           ),
+          endAdornment,
         },
       }}
     />

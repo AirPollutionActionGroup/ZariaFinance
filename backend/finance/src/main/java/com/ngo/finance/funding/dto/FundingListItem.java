@@ -8,10 +8,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/**
- * One row of the /funding list. Usually a fund profile and its agreement; an
- * older agreement with no fund profile appears on its own (profileId null).
- */
+/** One row of the /funding list: a fund profile and the agreement on it, if any. */
 @Data
 @Builder
 @NoArgsConstructor
@@ -20,7 +17,8 @@ import lombok.NoArgsConstructor;
 public class FundingListItem {
 
     private Long profileId;
-    private Long grantId;
+    /** False while the record is terms only. */
+    private Boolean hasAgreement;
     private String profileCode;
     private Long donorId;
     private String donorName;
@@ -30,7 +28,7 @@ public class FundingListItem {
     /** CLASS_A_RESTRICTED / … */
     private String fundClass;
     private String fundClassLabel;
-    /** INR committed: the agreement's total, else the terms' disbursement total. */
+    /** INR committed: the payment schedule's total, else (older records) the agreement's amount. */
     private BigDecimal committed;
     /** FC book only. */
     private String currency;

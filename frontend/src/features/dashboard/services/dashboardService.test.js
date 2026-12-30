@@ -76,13 +76,13 @@ describe('recentGrants', () => {
 describe('grantsFromFunding', () => {
   it('turns funding records with an agreement into grant rows', () => {
     const rows = grantsFromFunding([
-      { profileId: 1, grantId: 11, profileCode: 'FP-2026-001', title: 'Clean air', donorId: 5, donorName: 'Horizon', committed: 1000, startDate: '2026-11-20', active: true, stageLabel: 'Approved' },
-      { profileId: 2, grantId: 12, profileCode: 'FP-2026-002', title: 'Closed one', donorId: 5, donorName: 'Horizon', committed: 500, active: false, stageLabel: 'Approved' },
-      { profileId: 3, grantId: null, profileCode: 'FP-3', stageLabel: 'Terms only' }, // terms only — no agreement, no row
+      { profileId: 1, hasAgreement: true, profileCode: 'FP-2026-001', title: 'Clean air', donorId: 5, donorName: 'Horizon', committed: 1000, startDate: '2026-11-20', active: true, stageLabel: 'Approved' },
+      { profileId: 2, hasAgreement: true, profileCode: 'FP-2026-002', title: 'Closed one', donorId: 5, donorName: 'Horizon', committed: 500, active: false, stageLabel: 'Approved' },
+      { profileId: 3, hasAgreement: false, profileCode: 'FP-3', stageLabel: 'Terms only' }, // terms only — no agreement, no row
     ]);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toEqual(expect.objectContaining({ id: 11, agreementName: 'Clean air', totalGrantAmount: 1000, isActive: true, statusLabel: 'Approved' }));
-    expect(rows[1]).toEqual(expect.objectContaining({ id: 12, isActive: false, statusLabel: 'Terminated' }));
+    expect(rows[0]).toEqual(expect.objectContaining({ id: 1, profileId: 1, title: 'Clean air', totalGrantAmount: 1000, isActive: true, statusLabel: 'Approved' }));
+    expect(rows[1]).toEqual(expect.objectContaining({ id: 2, isActive: false, statusLabel: 'Terminated' }));
   });
 });
 

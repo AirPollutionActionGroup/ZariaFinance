@@ -20,7 +20,6 @@ export const grantSchema = z
   .object({
     donorId: z.string().trim().min(1, 'Donor is required'),
     fundProfileId: z.string().trim().min(1, 'Fund profile is required'),
-    agreementName: z.string().trim().min(1, 'Agreement name is required'),
     agreementDate: z.string().min(1, 'Agreement date is required'),
     startDate: z.string().min(1, 'Start date is required'),
     endDate: z.string().min(1, 'End date is required'),
@@ -41,7 +40,6 @@ export const grantSchema = z
 export const grantFormDefaults = {
   donorId: '',
   fundProfileId: '',
-  agreementName: '',
   status: 'ACTIVE',
   agreementDate: '',
   startDate: '',

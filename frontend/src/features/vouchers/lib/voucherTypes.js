@@ -6,7 +6,8 @@
 export const VOUCHER_TYPES = Object.freeze({
   receipt: {
     key: 'receipt',
-    book: false,
+    // Asks for the Book (LC / FC); the account, ledgers and donor come from that book.
+    book: true,
     // Asks for the Tally voucher type and number (Vch Type / Vch No).
     tally: true,
     tallyTypes: ['Receipt', 'Bank Receipt', 'Cash Receipt'],

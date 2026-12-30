@@ -20,7 +20,7 @@ import lombok.NoArgsConstructor;
 public class InflowBudgetLineResponse {
 
     private Long id;
-    /** The tranche's permanent code, e.g. FP-2026-001-T2. */
+    /** The tranche's permanent code, e.g. FPLC-2627-001-T2. */
     private String trancheCode;
     /** The funding record (fund profile) this line belongs to — /funding/{fundProfileId}. */
     private Long fundProfileId;
@@ -37,16 +37,16 @@ public class InflowBudgetLineResponse {
     private LocalDate expectedDate;
     private BigDecimal expectedAmount;
 
-    /** Date of the latest credit note; null until something is received. */
+    /** Date of the latest receipt on this tranche; null until something is received. */
     private LocalDate actualDate;
-    /** Σ credit notes; null until something is received. */
+    /** What this tranche has received from receipt vouchers; null until something is received. */
     private BigDecimal actualAmount;
 
-    /** The credit notes' references and codes, oldest first, "; "-joined. */
+    /** The receipts' references and voucher numbers, oldest first, "; "-joined. */
     private String receiptRef;
     private String receiptNo;
 
-    /** Every instalment (credit note), oldest first. */
+    /** Every receipt (its share on this tranche), oldest first. */
     private List<ReceiptItem> receipts;
 
     /** The foreign-currency side of an FC line: what the INR amounts were derived from. */
@@ -73,10 +73,13 @@ public class InflowBudgetLineResponse {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class ReceiptItem {
+        /** The receipt voucher's id and number (RVLC2627-0001). */
+        private String voucherId;
+        private String number;
         private LocalDate date;
+        /** This tranche's share of the receipt (a receipt can be shared by two tranches). */
         private BigDecimal amount;
+        /** The receipt's UTR / cheque reference, or null. */
         private String reference;
-        /** Credit note code, e.g. CN-2026-001. */
-        private String creditNoteId;
     }
 }

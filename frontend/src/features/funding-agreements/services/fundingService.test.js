@@ -26,9 +26,9 @@ describe('fundingService', () => {
   });
 
   it('lists a donor’s records through GET /funding?donorId=', async () => {
-    fundingApi.list.mockResolvedValue([{ profileId: 5, grantId: 9, profileCode: 'FP-1', stage: 'APPROVED', active: true }]);
+    fundingApi.list.mockResolvedValue([{ profileId: 5, hasAgreement: true, profileCode: 'FP-1', stage: 'APPROVED', active: true }]);
     const rows = await fundingService.list({ donorId: 3 });
     expect(fundingApi.list).toHaveBeenCalledWith({ donorId: 3 });
-    expect(rows[0]).toEqual(expect.objectContaining({ profileId: 5, grantId: 9, stage: 'approved', active: true }));
+    expect(rows[0]).toEqual(expect.objectContaining({ profileId: 5, hasAgreement: true, stage: 'approved', active: true }));
   });
 });

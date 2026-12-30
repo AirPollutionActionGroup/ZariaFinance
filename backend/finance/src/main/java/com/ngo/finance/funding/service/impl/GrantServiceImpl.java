@@ -2,31 +2,30 @@ package com.ngo.finance.funding.service.impl;
 
 import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.common.exception.ValidationException;
-import com.ngo.finance.funding.enums.FundingChangeAction;
-import com.ngo.finance.funding.service.FundingChangeLogService;
 import com.ngo.finance.funding.dto.ApproveGrantRequest;
 import com.ngo.finance.funding.dto.CreateGrantRequest;
-import com.ngo.finance.funding.dto.GrantRemarksRequest;
 import com.ngo.finance.funding.dto.GrantDetailsResponse;
-import com.ngo.finance.funding.dto.GrantListResponse;
+import com.ngo.finance.funding.dto.GrantRemarksRequest;
+import com.ngo.finance.funding.entity.Agreement;
 import com.ngo.finance.funding.entity.DonorDisbursementRule;
 import com.ngo.finance.funding.entity.DonorFundProfile;
-import com.ngo.finance.funding.entity.GrantAgreement;
+import com.ngo.finance.funding.enums.FundingChangeAction;
 import com.ngo.finance.funding.enums.GrantStatus;
-import com.ngo.finance.funding.mapper.GrantMapper;
 import com.ngo.finance.funding.repository.DonorFundProfileRepository;
-import com.ngo.finance.funding.repository.GrantRepository;
+import com.ngo.finance.funding.service.FundingChangeLogService;
 import com.ngo.finance.funding.service.GrantService;
 import com.ngo.finance.userRegister.repository.UserRegisterRepository;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Service implementation for Grant Agreement operations
+ * The agreement on a funding record, stored on the fund profile's row
+ * ({@link DonorFundProfile#getAgreement()}). Ids are fund profile ids.
  */
 @Slf4j
 @Service
@@ -34,13 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GrantServiceImpl implements GrantService {
 
     @Autowired
-    private GrantRepository grantRepository;
-
-    @Autowired
-    private DonorFundProfileRepository fundProfileRepository;
-
-    @Autowired
-    private GrantMapper grantMapper;
+    private DonorFundProfileRepository profileRepository;
 
     @Autowired
     private UserRegisterRepository userRegisterRepo;
@@ -48,121 +41,127 @@ public class GrantServiceImpl implements GrantService {
     @Autowired
     private FundingChangeLogService fundingChangeLog;
 
-    /** A status step on the funding record's change history (agreements without a funding record have none). */
-    private void statusLog(GrantAgreement grant, FundingChangeAction action, String from, String to, String note, String actor) {
-        Long profileId = grant.getFundProfile() != null ? grant.getFundProfile().getId() : null;
-        fundingChangeLog.recordStatus(profileId, grant.getId(), action, from, to, note, actor);
-    }
-
     @Override
     public GrantDetailsResponse createGrant(CreateGrantRequest request) {
-        GrantAgreement grant = grantMapper.toEntity(request);
-        log.info("Creating new grant agreement for fund profile {}", request.getFundProfileId());
-        applyFundProfile(grant, null, request.getFundProfileId());
-        applyStatus(grant, request.getStatus());
-        applyApproval(grant, request);
-
-        GrantAgreement savedGrant = grantRepository.save(grant);
-        log.info("Grant created successfully with id: {}", savedGrant.getId());
-
-        return toDetails(savedGrant);
+        DonorFundProfile profile = profile(request.getFundProfileId());
+        if (profile.getAgreement() != null) {
+            throw new ValidationException(
+                    "Fund profile " + profile.getProfileCode() + " already has an agreement");
+        }
+        log.info("Recording the agreement on fund profile {}", profile.getId());
+        Agreement agreement = new Agreement();
+        agreement.setApprovalStatus(Agreement.PENDING);
+        applyFields(agreement, request);
+        applyStatus(agreement, request.getStatus());
+        applyApproval(agreement, request);
+        profile.setAgreement(agreement);
+        syncAmount(profile);
+        return toDetails(profileRepository.save(profile));
     }
 
     @Override
-    public GrantDetailsResponse updateGrant(Long id, CreateGrantRequest request) {
-        log.info("Updating grant with id: {}", id);
-
-        GrantAgreement grant = grantRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-
-        // totalGrantAmount is absent by design — it comes from the fund profile.
-        grant.setAgreementName(request.getAgreementName());
-        grant.setAgreementDate(request.getAgreementDate());
-        grant.setStartDate(request.getStartDate());
-        grant.setEndDate(request.getEndDate());
-        grant.setDescription(request.getDescription());
-        grant.setAgreementDocumentPath(request.getAgreementDocumentPath());
-
-        applyFundProfile(grant, id, request.getFundProfileId());
-        applyStatus(grant, request.getStatus());
-        applyApproval(grant, request);
-
-        GrantAgreement saved = grantRepository.save(grant);
-        log.info("Grant updated successfully: {}", saved.getId());
-        return toDetails(saved);
+    public GrantDetailsResponse updateGrant(Long profileId, CreateGrantRequest request) {
+        log.info("Updating the agreement on fund profile {}", profileId);
+        if (request.getFundProfileId() != null && !request.getFundProfileId().equals(profileId)) {
+            throw new ValidationException("An agreement can't move to another fund profile");
+        }
+        DonorFundProfile profile = profile(profileId);
+        Agreement agreement = agreementOf(profile);
+        applyFields(agreement, request);
+        applyStatus(agreement, request.getStatus());
+        applyApproval(agreement, request);
+        syncAmount(profile);
+        return toDetails(profileRepository.save(profile));
     }
 
-    /**
-     * Attach the fund profile and inherit its donor onto the grant. A fund
-     * profile backs at most one grant agreement, so reject it if it is
-     * already attached to a different grant.
-     */
-    private void applyFundProfile(GrantAgreement grant, Long grantId, Long fundProfileId) {
-        DonorFundProfile profile = fundProfileRepository.findById(fundProfileId)
-                .orElseThrow(() -> new ResourceNotFoundException("Fund profile", fundProfileId));
+    /** The form's fields. The amount is not among them: it follows the payment schedule. */
+    private static void applyFields(Agreement agreement, CreateGrantRequest request) {
+        agreement.setAgreementDate(request.getAgreementDate());
+        agreement.setStartDate(request.getStartDate());
+        agreement.setEndDate(request.getEndDate());
+        agreement.setDescription(request.getDescription());
+        agreement.setDocumentPath(request.getAgreementDocumentPath());
+    }
 
-        grantRepository.findByFundProfileId(fundProfileId).stream()
-                .filter(existing -> !existing.getId().equals(grantId))
-                .findFirst()
-                .ifPresent(existing -> {
-                    throw new ValidationException(
-                            "Fund profile is already attached to grant agreement \"" + existing.getAgreementName() + "\"");
-                });
-
-        grant.setFundProfile(profile);
-        grant.setDonor(profile.getDonor());
-        // Read-only on the form: the total is the profile's active disbursement
-        // rule's committed amount (a profile has at most one meaningful rule).
-        grant.setTotalGrantAmount(profile.getDisbursementRules().stream()
+    @Override
+    public void syncAmount(DonorFundProfile profile) {
+        Agreement agreement = profile.getAgreement();
+        if (agreement == null) {
+            return;
+        }
+        BigDecimal scheduled = profile.getDisbursementRules().stream()
                 .findFirst()
                 .map(DonorDisbursementRule::getTotalAmount)
-                .orElse(null));
-    }
-
-    /**
-     * Set the agreement status and keep {@code isActive} in lockstep — the boolean
-     * is what existing queries, reports and lifecycle endpoints read.
-     */
-    /** A terminated agreement takes no further status steps until it is reinstated (activate). */
-    private static void requireNotTerminated(GrantAgreement grant) {
-        if (grant.getGrantStatus() == GrantStatus.CANCELLED) {
-            throw new ValidationException("This agreement is terminated — reinstate it first");
+                .orElse(null);
+        // No schedule (older records): the amount the agreement was recorded with stays.
+        if (scheduled != null) {
+            agreement.setAmount(scheduled);
         }
     }
 
-    private void applyStatus(GrantAgreement grant, GrantStatus status) {
-        GrantStatus resolved = status != null ? status : GrantStatus.ACTIVE;
-        grant.setGrantStatus(resolved);
-        grant.setIsActive(resolved == GrantStatus.ACTIVE);
+    private static void applyStatus(Agreement agreement, GrantStatus status) {
+        agreement.setStatus(status != null ? status : GrantStatus.ACTIVE);
     }
 
     /**
-     * Apply the form's approval block. Independent of {@code status}: a grant may
-     * be ACTIVE while approval is still pending. Fields left null are untouched,
-     * so an edit that doesn't show approval can't silently clear it.
+     * The approval block. Independent of the status: an agreement may be ACTIVE while
+     * approval is still pending. Fields left null are untouched, so an edit that
+     * doesn't show approval can't silently clear it.
      */
-    private void applyApproval(GrantAgreement grant, CreateGrantRequest request) {
+    private static void applyApproval(Agreement agreement, CreateGrantRequest request) {
         if (request.getApprovalStatus() != null) {
-            grant.setIsApproved(request.getApprovalStatus());
+            agreement.setApprovalStatus(request.getApprovalStatus());
         }
         if (request.getApprovedBy() != null) {
-            grant.setApprovedBy(request.getApprovedBy());
+            agreement.setApprovedBy(request.getApprovedBy());
         }
         if (request.getApprovalDate() != null) {
-            // The column is a timestamp (the PATCH lifecycle stamps a time); the
-            // form only offers a date, so it lands at the start of that day.
-            grant.setApprovalDate(request.getApprovalDate().atStartOfDay());
+            // A timestamp column (the status steps stamp a time); the form offers a date.
+            agreement.setApprovalDate(request.getApprovalDate().atStartOfDay());
         }
         if (request.getApprovalRemarks() != null) {
-            grant.setApprovalRemarks(request.getApprovalRemarks());
+            agreement.setApprovalRemarks(request.getApprovalRemarks());
         }
     }
 
-    /** Details response with the approver's id resolved to a display name. */
-    private GrantDetailsResponse toDetails(GrantAgreement grant) {
-        GrantDetailsResponse response = grantMapper.toDetailsResponse(grant);
-        response.setApprovedByName(resolveApproverName(grant.getApprovedBy()));
-        return response;
+    @Override
+    @Transactional(readOnly = true)
+    public GrantDetailsResponse getGrantById(Long profileId) {
+        DonorFundProfile profile = profile(profileId);
+        agreementOf(profile);
+        return toDetails(profile);
+    }
+
+    @Override
+    public GrantDetailsResponse toDetails(DonorFundProfile profile) {
+        Agreement a = profile.getAgreement();
+        if (a == null) {
+            return null;
+        }
+        return GrantDetailsResponse.builder()
+                .id(profile.getId())
+                .fundProfileId(profile.getId())
+                .donorId(profile.getDonor() != null ? profile.getDonor().getId() : null)
+                .donorName(profile.getDonor() != null ? profile.getDonor().getDonorName() : null)
+                .fundClassCode(profile.getFundClass() != null ? profile.getFundClass().name() : null)
+                .agreementDate(a.getAgreementDate())
+                .startDate(a.getStartDate())
+                .endDate(a.getEndDate())
+                .totalGrantAmount(profile.committedAmount())
+                .status(a.getStatus() != null ? a.getStatus().name() : null)
+                .isActive(a.isActive())
+                .description(a.getDescription())
+                .agreementDocumentPath(a.getDocumentPath())
+                .createdAt(profile.getCreatedAt())
+                .updatedAt(profile.getUpdatedAt())
+                .createdBy(profile.getCreatedBy())
+                .updatedBy(profile.getUpdatedBy())
+                .approvedBy(a.getApprovedBy())
+                .approvedByName(resolveApproverName(a.getApprovedBy()))
+                .approvalRemarks(a.getApprovalRemarks())
+                .isApproved(a.getApprovalStatus())
+                .approvalDate(a.getApprovalDate())
+                .build();
     }
 
     private String resolveApproverName(Long userId) {
@@ -179,168 +178,133 @@ public class GrantServiceImpl implements GrantService {
                 .orElse(null);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public GrantDetailsResponse getGrantById(Long id) {
-        log.debug("Fetching grant with id: {}", id);
-        GrantAgreement grant = grantRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-        return toDetails(grant);
-    }
+    /* ---------- status steps ---------- */
 
     @Override
-    @Transactional(readOnly = true)
-    public GrantDetailsResponse getGrantByFundProfileId(Long fundProfileId) {
-        log.debug("Fetching grant for fund profile id: {}", fundProfileId);
-        GrantAgreement grant = grantRepository.findByFundProfileId(fundProfileId).stream()
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Grant for fund profile", fundProfileId));
-        return toDetails(grant);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<GrantListResponse> getAllGrants() {
-        log.debug("Fetching all grants");
-        return grantRepository.findAll().stream()
-                .map(grantMapper::toListResponse)
-                .toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<GrantListResponse> getGrantsByDonorId(Long donorId) {
-        log.debug("Fetching grants for donor id: {}", donorId);
-        return grantRepository.findByDonorId(donorId).stream()
-                .map(grantMapper::toListResponse)
-                .toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<GrantListResponse> searchGrants(String searchTerm) {
-        log.debug("Searching grants with term: {}", searchTerm);
-        return grantRepository.searchByCodeOrName(searchTerm).stream()
-                .map(grantMapper::toListResponse)
-                .toList();
-    }
-
-    @Override
-    public void approveGrant(Long id, ApproveGrantRequest request, String actor) {
-        log.info("Approving grant with id: {}", id);
-
-        GrantAgreement grant = grantRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-        requireNotTerminated(grant);
-
-        if (grant.getIsApproved() == 2) {
-            grant.setIsApproved(1);
-            grant.setApprovedBy(request != null ? request.getApprovedBy() : null);
-            grant.setApprovalRemarks(request != null ? request.getRemarks() : null);
-            grant.setApprovalDate(LocalDateTime.now());
-            grantRepository.save(grant);
-            statusLog(grant, FundingChangeAction.APPROVED, "Pending approval", "Approved", request != null ? request.getRemarks() : null, actor);
-            log.info("Grant approved successfully");
-        } else {
-            log.warn("Cannot approve grant with isApproved: {}", grant.getIsApproved());
-        }
-    }
-
-    @Override
-    public void activateGrant(Long id, String actor) {
-        log.info("Activating grant with id: {}", id);
-
-        GrantAgreement grant = grantRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-
-        // A terminated agreement is reinstated whatever its approval — it goes back to
-        // where it was (pending, approved or on hold), now active again.
-        if (grant.getGrantStatus() == GrantStatus.CANCELLED) {
-            applyStatus(grant, GrantStatus.ACTIVE);
-            grantRepository.save(grant);
-            statusLog(grant, FundingChangeAction.ACTIVATED, "Terminated", "Active", null, actor);
-            log.info("Grant reinstated successfully");
+    public void approveGrant(Long profileId, ApproveGrantRequest request, String actor) {
+        DonorFundProfile profile = profile(profileId);
+        Agreement agreement = agreementOf(profile);
+        requireNotTerminated(agreement);
+        if (!is(agreement, Agreement.PENDING)) {
+            log.warn("Cannot approve agreement {} with approval status {}", profileId, agreement.getApprovalStatus());
             return;
         }
-        if (grant.getIsApproved() == 1) {
-            applyStatus(grant, GrantStatus.ACTIVE);
-            grantRepository.save(grant);
-            statusLog(grant, FundingChangeAction.ACTIVATED, "Inactive", "Active", null, actor);
-            log.info("Grant activated successfully");
+        String remarks = request != null ? request.getRemarks() : null;
+        agreement.setApprovalStatus(Agreement.APPROVED);
+        agreement.setApprovedBy(request != null ? request.getApprovedBy() : null);
+        agreement.setApprovalRemarks(remarks);
+        agreement.setApprovalDate(LocalDateTime.now());
+        profileRepository.save(profile);
+        statusLog(profile, FundingChangeAction.APPROVED, "Pending approval", "Approved", remarks, actor);
+    }
+
+    @Override
+    public void activateGrant(Long profileId, String actor) {
+        DonorFundProfile profile = profile(profileId);
+        Agreement agreement = agreementOf(profile);
+        // A terminated agreement is reinstated whatever its approval — it goes back to
+        // where it was (pending, approved or on hold), now active again.
+        if (agreement.isTerminated()) {
+            agreement.setStatus(GrantStatus.ACTIVE);
+            profileRepository.save(profile);
+            statusLog(profile, FundingChangeAction.ACTIVATED, "Terminated", "Active", null, actor);
+            return;
+        }
+        if (is(agreement, Agreement.APPROVED)) {
+            agreement.setStatus(GrantStatus.ACTIVE);
+            profileRepository.save(profile);
+            statusLog(profile, FundingChangeAction.ACTIVATED, "Inactive", "Active", null, actor);
         } else {
-            log.warn("Cannot activate grant that is not approved (isApproved: {})", grant.getIsApproved());
+            log.warn("Cannot activate agreement {} that is not approved ({})", profileId, agreement.getApprovalStatus());
         }
     }
 
     @Override
-    public void closeGrant(Long id, String actor) {
-        log.info("Closing grant with id: {}", id);
-
-        GrantAgreement grant = grantRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-
+    public void closeGrant(Long profileId, String actor) {
+        DonorFundProfile profile = profile(profileId);
+        Agreement agreement = agreementOf(profile);
         // Terminating is the cancel path: the agreement stops being live.
-        String wasStatus = grant.getGrantStatus() != null ? grant.getGrantStatus().name() : null;
-        applyStatus(grant, GrantStatus.CANCELLED);
-        grantRepository.save(grant);
-        statusLog(grant, FundingChangeAction.CLOSED, wasStatus, "Terminated", null, actor);
-        log.info("Grant terminated successfully");
+        String was = agreement.getStatus() != null ? agreement.getStatus().name() : null;
+        agreement.setStatus(GrantStatus.CANCELLED);
+        profileRepository.save(profile);
+        statusLog(profile, FundingChangeAction.CLOSED, was, "Terminated", null, actor);
     }
 
     @Override
-    public void holdGrant(Long id, GrantRemarksRequest request, String actor) {
-        log.info("Putting grant with id: {} on hold", id);
-
-        GrantAgreement grant = grantRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-        requireNotTerminated(grant);
-
-        if (grant.getIsApproved() == 1) {
-            grant.setIsApproved(3);
-            if (request != null && request.getRemarks() != null) {
-                grant.setApprovalRemarks(request.getRemarks());
-            }
-            grantRepository.save(grant);
-            statusLog(grant, FundingChangeAction.ON_HOLD, "Approved", "On hold", request != null ? request.getRemarks() : null, actor);
-            log.info("Grant put on hold successfully");
-        } else {
-            log.warn("Cannot put grant on hold that is not approved (isApproved: {})", grant.getIsApproved());
+    public void holdGrant(Long profileId, GrantRemarksRequest request, String actor) {
+        DonorFundProfile profile = profile(profileId);
+        Agreement agreement = agreementOf(profile);
+        requireNotTerminated(agreement);
+        if (!is(agreement, Agreement.APPROVED)) {
+            log.warn("Cannot put agreement {} on hold: not approved ({})", profileId, agreement.getApprovalStatus());
+            return;
         }
+        String remarks = request != null ? request.getRemarks() : null;
+        agreement.setApprovalStatus(Agreement.ON_HOLD);
+        if (remarks != null) {
+            agreement.setApprovalRemarks(remarks);
+        }
+        profileRepository.save(profile);
+        statusLog(profile, FundingChangeAction.ON_HOLD, "Approved", "On hold", remarks, actor);
     }
 
     @Override
-    public void resumeGrant(Long id, String actor) {
-        log.info("Resuming grant with id: {}", id);
-
-        GrantAgreement grant = grantRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-
-        if (grant.getIsApproved() == 3) {
-            grant.setIsApproved(1);
-            grantRepository.save(grant);
-            statusLog(grant, FundingChangeAction.RESUMED, "On hold", "Approved", null, actor);
-            log.info("Grant resumed successfully");
-        } else {
-            log.warn("Cannot resume grant that is not on hold (isApproved: {})", grant.getIsApproved());
+    public void resumeGrant(Long profileId, String actor) {
+        DonorFundProfile profile = profile(profileId);
+        Agreement agreement = agreementOf(profile);
+        if (!is(agreement, Agreement.ON_HOLD)) {
+            log.warn("Cannot resume agreement {}: not on hold ({})", profileId, agreement.getApprovalStatus());
+            return;
         }
+        agreement.setApprovalStatus(Agreement.APPROVED);
+        profileRepository.save(profile);
+        statusLog(profile, FundingChangeAction.RESUMED, "On hold", "Approved", null, actor);
     }
 
     @Override
-    public void completeGrant(Long id, String actor) {
-        log.info("Completing grant with id: {}", id);
-
-        GrantAgreement grant = grantRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Grant", id));
-        requireNotTerminated(grant);
-
-        if (grant.getIsApproved() == 1) {
-            grant.setIsApproved(4);
-            applyStatus(grant, GrantStatus.COMPLETED);
-            grantRepository.save(grant);
-            statusLog(grant, FundingChangeAction.COMPLETED, "Approved", "Completed", null, actor);
-            log.info("Grant completed successfully");
-        } else {
-            log.warn("Cannot complete grant that is not approved (isApproved: {})", grant.getIsApproved());
+    public void completeGrant(Long profileId, String actor) {
+        DonorFundProfile profile = profile(profileId);
+        Agreement agreement = agreementOf(profile);
+        requireNotTerminated(agreement);
+        if (!is(agreement, Agreement.APPROVED)) {
+            log.warn("Cannot complete agreement {}: not approved ({})", profileId, agreement.getApprovalStatus());
+            return;
         }
+        agreement.setApprovalStatus(Agreement.COMPLETED);
+        agreement.setStatus(GrantStatus.COMPLETED);
+        profileRepository.save(profile);
+        statusLog(profile, FundingChangeAction.COMPLETED, "Approved", "Completed", null, actor);
+    }
+
+    /* ---------- helpers ---------- */
+
+    private DonorFundProfile profile(Long profileId) {
+        if (profileId == null) {
+            throw new ValidationException("Fund profile is required");
+        }
+        return profileRepository.findById(profileId)
+                .orElseThrow(() -> new ResourceNotFoundException("Fund profile", profileId));
+    }
+
+    private static Agreement agreementOf(DonorFundProfile profile) {
+        if (profile.getAgreement() == null) {
+            throw new ResourceNotFoundException("Grant agreement for fund profile", profile.getId());
+        }
+        return profile.getAgreement();
+    }
+
+    private static boolean is(Agreement agreement, int approvalStatus) {
+        return Objects.equals(agreement.getApprovalStatus(), approvalStatus);
+    }
+
+    /** A terminated agreement takes no further status steps until it is reinstated (activate). */
+    private static void requireNotTerminated(Agreement agreement) {
+        if (agreement.isTerminated()) {
+            throw new ValidationException("This agreement is terminated — reinstate it first");
+        }
+    }
+
+    private void statusLog(DonorFundProfile profile, FundingChangeAction action, String from, String to, String note, String actor) {
+        fundingChangeLog.recordStatus(profile.getId(), action, from, to, note, actor);
     }
 }

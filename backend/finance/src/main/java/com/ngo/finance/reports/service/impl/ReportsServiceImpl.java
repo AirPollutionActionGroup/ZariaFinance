@@ -1,9 +1,9 @@
 package com.ngo.finance.reports.service.impl;
 
 import com.ngo.finance.reports.dto.FcraRegisterEntry;
-import com.ngo.finance.funding.entity.GrantAgreement;
+import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.common.enums.FundSourceDomicile;
-import com.ngo.finance.funding.repository.GrantRepository;
+import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.reports.service.ReportsService;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,12 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReportsServiceImpl implements ReportsService {
 
     @Autowired
-    private GrantRepository grantRepository;
+    private DonorFundProfileRepository profileRepository;
 
     @Override
     public List<FcraRegisterEntry> getFcraRegister() {
         List<FcraRegisterEntry> entries = new ArrayList<>();
-        for (GrantAgreement grant : grantRepository.findAll()) {
+        for (DonorFundProfile grant : profileRepository.findAllWithAgreement()) {
             var donor = grant.getDonor();
             if (donor == null) continue;
             boolean foreign = Boolean.TRUE.equals(donor.getFcraApplicable())
@@ -38,10 +38,10 @@ public class ReportsServiceImpl implements ReportsService {
                     .donorName(donor.getDonorName())
                     .foreignFundSourceType(donor.getForeignFundSourceType())
                     .foreignCountryName(donor.getForeignCountryId())
-                    .grantId(grant.getId())
-                    .fundingCode(grant.getFundProfile() != null ? grant.getFundProfile().getProfileCode() : null)
-                    .agreementName(grant.getAgreementName())
-                    .totalGrantAmount(grant.getTotalGrantAmount())
+                    .fundProfileId(grant.getId())
+                    .fundingCode(grant.getProfileCode())
+                    .purpose(grant.getPurpose())
+                    .totalGrantAmount(grant.committedAmount())
                     .build());
         }
         return entries;

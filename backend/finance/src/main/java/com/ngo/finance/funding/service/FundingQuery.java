@@ -1,31 +1,27 @@
 package com.ngo.finance.funding.service;
 
+import com.ngo.finance.common.exception.ResourceNotFoundException;
 import com.ngo.finance.funding.dto.FundProfileResponse;
-import com.ngo.finance.funding.dto.GrantDetailsResponse;
-import com.ngo.finance.funding.dto.GrantListResponse;
-import com.ngo.finance.funding.entity.GrantAgreement;
-import com.ngo.finance.funding.repository.GrantRepository;
-import com.ngo.finance.funding.service.FundProfileService;
-import com.ngo.finance.funding.service.GrantService;
 import com.ngo.finance.funding.dto.FundingListItem;
 import com.ngo.finance.funding.dto.FundingResponse;
 import com.ngo.finance.funding.dto.FundingStage;
+import com.ngo.finance.funding.entity.Agreement;
+import com.ngo.finance.funding.entity.DonorFundProfile;
+import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The read side of funding: joins each fund profile with the agreement signed
- * on it (a profile backs at most one — uq_grant_fund_profile) and works out the
- * stage. Done here once, so the browser no longer joins two lists itself.
+ * The read side of funding: each fund profile with the agreement on its own row,
+ * and the stage worked out from it.
  */
 @Component
 @Transactional(readOnly = true)
@@ -38,83 +34,68 @@ public class FundingQuery {
     private GrantService grantService;
 
     @Autowired
-    private GrantRepository grantRepository;
+    private DonorFundProfileRepository profileRepository;
 
     public FundingResponse get(Long profileId) {
         FundProfileResponse terms = fundProfileService.getProfileById(profileId);
-        GrantDetailsResponse agreement = grantRepository.findByFundProfileId(profileId).stream()
-                .findFirst()
-                .map(GrantAgreement::getId)
-                .map(grantService::getGrantById)
-                .orElse(null);
-        return FundingResponse.of(terms, agreement);
+        DonorFundProfile profile = profileRepository.findById(profileId)
+                .orElseThrow(() -> new ResourceNotFoundException("Fund profile", profileId));
+        return FundingResponse.of(terms, grantService.toDetails(profile));
     }
 
     public List<FundingListItem> list(Long donorId, FundingStage stage) {
-        List<FundProfileResponse> profiles = donorId != null
+        List<FundProfileResponse> terms = donorId != null
                 ? fundProfileService.getProfilesByDonor(donorId)
                 : fundProfileService.getAllProfiles();
-        List<GrantListResponse> grants = donorId != null
-                ? grantService.getGrantsByDonorId(donorId)
-                : grantService.getAllGrants();
-
-        Map<Long, GrantListResponse> grantByProfile = new HashMap<>();
-        for (GrantListResponse grant : grants) {
-            if (grant.getFundProfileId() != null) {
-                grantByProfile.putIfAbsent(grant.getFundProfileId(), grant);
-            }
-        }
+        Map<Long, DonorFundProfile> profiles = profileRepository
+                .findAllById(terms.stream().map(FundProfileResponse::getId).toList()).stream()
+                .collect(Collectors.toMap(DonorFundProfile::getId, Function.identity()));
 
         List<FundingListItem> items = new ArrayList<>();
-        Set<Long> profileIds = new HashSet<>();
-        for (FundProfileResponse profile : profiles) {
-            profileIds.add(profile.getId());
-            items.add(toItem(profile, grantByProfile.get(profile.getId())));
-        }
-        // Older agreements whose profile isn't listed still show, so nothing is hidden.
-        for (GrantListResponse grant : grants) {
-            if (grant.getFundProfileId() == null || !profileIds.contains(grant.getFundProfileId())) {
-                items.add(toItem(null, grant));
+        for (FundProfileResponse t : terms) {
+            DonorFundProfile profile = profiles.get(t.getId());
+            if (profile != null) {
+                items.add(toItem(t, profile));
             }
         }
         return stage == null ? items : items.stream().filter(item -> item.getStage() == stage).toList();
     }
 
-    private FundingListItem toItem(FundProfileResponse profile, GrantListResponse grant) {
-        FundingStage stage = FundingStage.of(grant != null, grant != null ? grant.getIsApproved() : null,
-                grant != null ? grant.getStatus() : null);
-        List<FundProfileResponse.DisbursementRuleItem> rules = profile != null && profile.getDisbursementRules() != null
-                ? profile.getDisbursementRules() : List.of();
+    private FundingListItem toItem(FundProfileResponse terms, DonorFundProfile profile) {
+        Agreement a = profile.getAgreement();
+        FundingStage stage = FundingStage.of(a != null, a != null ? a.getApprovalStatus() : null,
+                a != null && a.getStatus() != null ? a.getStatus().name() : null);
+        List<FundProfileResponse.DisbursementRuleItem> rules = terms.getDisbursementRules() != null
+                ? terms.getDisbursementRules() : List.of();
         FundProfileResponse.DisbursementRuleItem fc = rules.stream()
                 .filter(rule -> Boolean.TRUE.equals(rule.getForeign()))
                 .findFirst()
                 .orElse(null);
-        BigDecimal committed = grant != null && grant.getTotalGrantAmount() != null
-                ? grant.getTotalGrantAmount()
+        BigDecimal committed = a != null && profile.committedAmount() != null
+                ? profile.committedAmount()
                 : rules.stream().map(FundProfileResponse.DisbursementRuleItem::getTotalAmount)
                         .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return FundingListItem.builder()
-                .profileId(profile != null ? profile.getId() : null)
-                .grantId(grant != null ? grant.getId() : null)
-                .profileCode(profile != null ? profile.getProfileCode() : null)
-                .donorId(profile != null ? profile.getDonorId() : null)
-                .donorName(profile != null ? profile.getDonorName() : grant.getDonorName())
-                .title(grant != null && grant.getAgreementName() != null
-                        ? grant.getAgreementName() : profile != null ? profile.getPurpose() : null)
-                .programmeName(profile != null ? profile.getProgrammeName() : null)
-                .fundClass(profile != null ? profile.getFundClass() : grant.getFundClassCode())
-                .fundClassLabel(profile != null ? profile.getFundClassLabel() : null)
+                .profileId(terms.getId())
+                .hasAgreement(a != null)
+                .profileCode(terms.getProfileCode())
+                .donorId(terms.getDonorId())
+                .donorName(terms.getDonorName())
+                .title(terms.getPurpose())
+                .programmeName(terms.getProgrammeName())
+                .fundClass(terms.getFundClass())
+                .fundClassLabel(terms.getFundClassLabel())
                 .committed(committed)
                 .currency(fc != null ? fc.getCurrency() : null)
                 .foreignAmount(fc != null ? fc.getForeignAmount() : null)
-                .hasSchedule(grant != null || !rules.isEmpty())
-                .startDate(grant != null ? grant.getStartDate() : null)
-                .endDate(grant != null ? grant.getEndDate() : null)
+                .hasSchedule(a != null || !rules.isEmpty())
+                .startDate(a != null ? a.getStartDate() : null)
+                .endDate(a != null ? a.getEndDate() : null)
                 .stage(stage)
                 .stageLabel(stage.getLabel())
-                .agreementStatus(grant != null && grant.getStatus() != null ? grant.getStatus().toString() : null)
-                .active(grant != null ? grant.getIsActive() : null)
+                .agreementStatus(a != null && a.getStatus() != null ? a.getStatus().name() : null)
+                .active(a != null ? a.isActive() : null)
                 .build();
     }
 }

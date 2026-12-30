@@ -26,6 +26,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { ErrorState, LoadingState, SearchField } from '../../../shared/components/index.js';
 import { useAuth } from '../../../core/auth/index.js';
 import { queryKeys } from '../../../lib/query/queryKeys.js';
@@ -86,13 +87,31 @@ const FILTERS = (noun) => [
   ['OTHER', `Not ${noun}s`],
 ];
 
-const sectionTitle = (n, text) => (
-  <Typography sx={{ fontSize: 15, fontWeight: 600, mb: 0.25 }}>
-    <Box component="span" sx={{ color: ACCENT, mr: 0.75 }}>
-      {n}.
+/** A step's heading: its number (a tick once done), the title, and what is left on the right. */
+const sectionTitle = (n, text, status = null) => (
+  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.25 }}>
+    <Box
+      aria-hidden
+      sx={{
+        width: 22,
+        height: 22,
+        borderRadius: '50%',
+        display: 'grid',
+        placeItems: 'center',
+        fontSize: 12,
+        fontWeight: 700,
+        flexShrink: 0,
+        color: status?.done ? '#fff' : ACCENT,
+        bgcolor: status?.done ? 'success.main' : `${ACCENT}1A`,
+      }}
+    >
+      {status?.done ? <CheckRoundedIcon sx={{ fontSize: 15 }} /> : n}
     </Box>
-    {text}
-  </Typography>
+    <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, flex: 1 }}>
+      {text}
+    </Typography>
+    {status?.label ? <Chip size="small" label={status.label} color={status.done ? 'success' : status.tone || 'default'} variant="outlined" sx={{ fontWeight: 600 }} /> : null}
+  </Stack>
 );
 
 /** The Tally Import module's page; each import goes back there. */
@@ -257,6 +276,9 @@ export function TallyVoucherImportPage({ type }) {
     const uses = journals.map((r) => costCentresOf(r.voucher)).filter((c) => c.includes(name));
     return { name, only: uses.filter((c) => c.length === 1).length, shared: uses.filter((c) => c.length > 1).length };
   });
+  // What is left in step 2: Tally ledgers with no group / ledger yet, cost centres with no donor (optional).
+  const ledgersOpen = missing.filter((n) => (modeOf(n) === 'create' ? !groupFor(n) : !ledgerFor(n))).length;
+  const centresOpen = centres.filter((c) => !fundingFor(c.name)).length;
   const q = search.trim().toLowerCase();
   const shown = rows
     .filter((r) => (filter === 'JOURNALS' ? r.status !== 'OTHER' : filter === 'EDITED' ? r.edited : r.status === filter))
@@ -349,7 +371,7 @@ export function TallyVoucherImportPage({ type }) {
       <VoucherHeader
         type={type}
         title={`Import ${noun}s from Tally`}
-        subtitle={`Tally’s Day Book or ${cfg.label} Register exported to Excel. Check every ${noun}, fix or edit what you need, then import. Saved in this browser only.`}
+        subtitle={`Tally’s Day Book or ${cfg.label} Register exported to Excel. Check every ${noun}, fix or edit what you need, then import. Your matching choices are remembered in this browser.`}
         actions={
           <Button size="small" startIcon={<ArrowBackIcon />} onClick={() => navigate(TALLY_IMPORT_PATH)} sx={plainButtonSx}>
             Tally Import
@@ -362,7 +384,7 @@ export function TallyVoucherImportPage({ type }) {
 
         {/* 1. File and book */}
         <Paper variant="outlined" sx={{ p: 2, borderRadius: 2.5 }}>
-          {sectionTitle(1, 'Choose the Tally file')}
+          {sectionTitle(1, 'Choose the Tally file', file ? { done: true, label: file.name } : null)}
           <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mb: 1.5 }}>
             In Tally: Display › Day Book, show Vch Type and Vch No., then export to Excel. Only {noun}s are taken; {LEFT_OUT[type]} are left
             out.
@@ -389,7 +411,7 @@ export function TallyVoucherImportPage({ type }) {
               cards={[
                 { key: 'JOURNALS', label: `${cfg.label}s in file`, value: journals.length, sub: others.length ? `${others.length} other vouchers left out` : `All vouchers are ${noun}s` },
                 { key: 'READY', label: 'Ready to import', value: ready.length, sub: formatINR(sum(ready)), tone: 'ok' },
-                { key: 'ERROR', label: 'Need fixing', value: errorRows.length, sub: errorRows.length ? (missing.length ? 'Mostly ledgers not in the chart' : 'Open a row and Fix') : 'Nothing to fix', tone: errorRows.length ? 'bad' : 'muted' },
+                { key: 'ERROR', label: 'Need fixing', value: errorRows.length, sub: errorRows.length ? (ledgersOpen ? `Place ${plural(ledgersOpen, 'ledger')} in step 2 first` : 'Open a row and Fix') : 'Nothing to fix', tone: errorRows.length ? 'bad' : 'muted' },
                 { key: 'DUPLICATE', label: 'Already imported', value: count('DUPLICATE'), sub: 'Same Tally type and no.', tone: 'muted' },
               ]}
             />
@@ -402,7 +424,13 @@ export function TallyVoucherImportPage({ type }) {
 
             {/* 2. Names in Tally → this app */}
             <Paper variant="outlined" sx={{ p: 2, borderRadius: 2.5 }}>
-              {sectionTitle(2, 'Match Tally names')}
+              {sectionTitle(
+                2,
+                'Match Tally names',
+                ledgersOpen
+                  ? { label: `${plural(ledgersOpen, 'ledger')} to place`, tone: 'warning' }
+                  : { done: true, label: centresOpen ? `Ledgers done · ${centresOpen} cost centre${centresOpen === 1 ? '' : 's'} without a donor` : 'Done' },
+              )}
               <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mb: 1.5 }}>
                 Ledgers are matched by name in the {book} chart. Choices here apply to every {noun} and are remembered in this browser.
               </Typography>
@@ -472,7 +500,11 @@ export function TallyVoucherImportPage({ type }) {
             {/* 3. Preview */}
             <Paper variant="outlined" sx={{ borderRadius: 2.5, overflow: 'hidden' }}>
               <Box sx={{ p: 2, pb: 1.5 }}>
-                {sectionTitle(3, 'Check and edit')}
+                {sectionTitle(
+                  3,
+                  'Check and edit',
+                  errorRows.length ? { label: `${errorRows.length} need fixing`, tone: 'error' } : journals.length ? { done: true, label: `${ready.length} ready` } : null,
+                )}
                 <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mb: 1.5 }}>
                   Open a row to see its lines; Edit to change {isJournal ? 'the date, narration, ledgers, amounts or donor' : `the date, account, mode, reference, ledgers or amounts${isReceipt ? ', donor or fund profile' : ''}`}. Untick a ready {noun} to leave it out.
                 </Typography>
@@ -591,7 +623,7 @@ export function TallyVoucherImportPage({ type }) {
                                 ) : null}
                               </Stack>
                             </TableCell>
-                            <TableCell sx={{ fontSize: 12.5, width: 230, maxWidth: 230 }}>
+                            <TableCell sx={{ fontSize: 12.5, width: 240, maxWidth: 240 }}>
                               <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5 }}>
                                 <Chip size="small" label={STATUS[r.status].label} color={STATUS[r.status].color} variant="outlined" />
                                 {r.edited ? <Chip size="small" label="Edited" sx={{ bgcolor: `${ACCENT}14`, color: ACCENT }} /> : null}
@@ -602,10 +634,12 @@ export function TallyVoucherImportPage({ type }) {
                                 ) : null}
                               </Stack>
                               {r.status !== 'READY' && r.reasons.length ? (
-                                <Typography title={r.reasons.join('\n')} sx={{ fontSize: 11.5, color: r.status === 'ERROR' ? 'error.main' : 'text.secondary', mt: 0.4, lineHeight: 1.35 }}>
-                                  {r.reasons[0]}
-                                  {r.reasons.length > 1 ? <Box component="span" sx={{ color: 'text.secondary' }}>{` +${r.reasons.length - 1} more`}</Box> : null}
-                                </Typography>
+                                <Tooltip title={<Box sx={{ whiteSpace: 'pre-line' }}>{r.reasons.join('\n')}</Box>}>
+                                  <Typography noWrap sx={{ fontSize: 11.5, color: r.status === 'ERROR' ? 'error.main' : 'text.secondary', mt: 0.4, lineHeight: 1.35 }}>
+                                    {r.reasons.length > 1 ? <Box component="span" sx={{ fontWeight: 600 }}>{`${r.reasons.length} problems · `}</Box> : null}
+                                    {r.reasons[0]}
+                                  </Typography>
+                                </Tooltip>
                               ) : null}
                             </TableCell>
                             <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>

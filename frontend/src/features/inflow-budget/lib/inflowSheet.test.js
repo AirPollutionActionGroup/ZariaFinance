@@ -17,7 +17,7 @@ const fcLine = {
   actualDate: '2026-11-20',
   actualAmount: 70000,
   foreign: { currency: 'USD', expectedForeignAmount: 700, fxRate: 93.765, commitmentForeignAmount: 1200, commitmentInrAmount: 112518 },
-  receipts: [{ creditNoteId: 'CN-2026-007', date: '2026-11-20', reference: '1234567', amount: 70000 }],
+  receipts: [{ number: 'RVLC2627-0007', date: '2026-11-20', reference: '1234567', amount: 70000 }],
 };
 const overdueLine = {
   id: 1,
@@ -51,7 +51,7 @@ describe('tranche workbook', () => {
     expect(find('Outstanding')[1].f).toMatch(/^MAX\(0,B\d+-B\d+\)$/);
     expect(find('Received extra')[1]).toMatchObject({ v: 4364.5 });
     expect(find('Expected in USD')[1].v).toContain('700');
-    expect(receipts.rows[4].map((c) => c.v)).toEqual([1, 'CN-2026-007', '20 Nov 2026', '1234567', 70000]);
+    expect(receipts.rows[4].map((c) => c.v)).toEqual([1, 'RVLC2627-0007', '20 Nov 2026', '1234567', 70000]);
     expect(receipts.rows[5][4]).toMatchObject({ f: 'SUM(E5:E5)', v: 70000, style: 'totalInr' });
   });
 
@@ -74,7 +74,7 @@ describe('schedule workbook', () => {
     const summary = sheets[0].rows;
     expect(summary.find((r) => r?.[0]?.v === 'Expected')[1]).toMatchObject({ f: 'Tranches!$H$7' });
     expect(summary.some((r) => r?.[0]?.v === 'By donor')).toBe(true);
-    expect(sheets[2].rows[4].map((c) => c.v)).toEqual(['FP-2026-024-T1', 'Horizon Global Fund', 1, 'CN-2026-007', '20 Nov 2026', '1234567', 70000]);
+    expect(sheets[2].rows[4].map((c) => c.v)).toEqual(['FP-2026-024-T1', 'Horizon Global Fund', 1, 'RVLC2627-0007', '20 Nov 2026', '1234567', 70000]);
   });
 });
 
@@ -84,7 +84,7 @@ describe('printable sheets', () => {
     expect(html).toMatch(/^<!doctype html>/);
     expect(html).toContain('Horizon &lt;Global&gt; Fund');
     expect(html).not.toContain('<Global>');
-    for (const t of ['Inflow tranche', 'Received extra', 'Foreign contribution', 'Receipts · 1', 'CN-2026-007', 'Verified by', 'counter(pages)']) {
+    for (const t of ['Inflow tranche', 'Received extra', 'Foreign contribution', 'Receipts · 1', 'RVLC2627-0007', 'Verified by', 'counter(pages)']) {
       expect(html).toContain(t);
     }
     expect(html).toContain('color:#1E6B4A;background:#E7F1EB'); // Received → green chip

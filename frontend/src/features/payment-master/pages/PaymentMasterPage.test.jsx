@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { STORAGE_KEY } from '../lib/accountStore.js';
 import { DEFAULTS_VERSION } from '../lib/defaultAccounts.js';
 import { PaymentMasterPage } from './PaymentMasterPage.jsx';
+
+// The pages talk to the server; these tests use the same API kept in localStorage.
+vi.mock('../api/paymentMasterApi.js', () => import('../api/paymentMasterApi.local.js'));
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

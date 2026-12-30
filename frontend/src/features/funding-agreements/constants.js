@@ -10,3 +10,6 @@ export { MODULE_ID } from '../donor-management/constants.js';
 
 /** Short class names for chips ("A · Restricted"); they follow the backend FundClass labels. */
 export const CLASS_NAME = Object.freeze({ A: 'Restricted', B: 'Unrestricted w/ explanation', C: 'Fully unrestricted' });
+
+/** Shortest names, for chips in tables where width is tight; the full name goes in a tooltip. */
+export const CLASS_SHORT = Object.freeze({ A: 'Restricted', B: 'Explained', C: 'Unrestricted' });

@@ -7,11 +7,10 @@ import com.ngo.finance.funding.dto.FundProfileResponse;
 import com.ngo.finance.funding.dto.GrantDetailsResponse;
 import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.funding.entity.GrantAgreement;
+import com.ngo.finance.funding.entity.Agreement;
 import com.ngo.finance.funding.enums.GrantStatus;
 import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.donor.repository.DonorRepository;
-import com.ngo.finance.funding.repository.GrantRepository;
 import com.ngo.finance.funding.service.FundProfileService;
 import com.ngo.finance.funding.service.GrantService;
 import com.ngo.finance.funding.dto.FundingListItem;
@@ -19,7 +18,6 @@ import com.ngo.finance.funding.dto.FundingRequest;
 import com.ngo.finance.funding.dto.FundingRequest.AgreementPart;
 import com.ngo.finance.funding.dto.FundingResponse;
 import com.ngo.finance.funding.dto.FundingStage;
-import com.ngo.finance.funding.service.AgreementNamer;
 import com.ngo.finance.funding.service.FundingQuery;
 import com.ngo.finance.funding.service.FundingService;
 import com.ngo.finance.funding.validator.FundingValidator;
@@ -34,9 +32,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Saves a funding record by reusing the existing fund profile and grant
- * services inside one transaction: if the agreement can't be saved, the terms
- * saved a moment earlier are rolled back too, so no half-made record is left.
+ * Saves a funding record — the terms and the agreement on them, one row
+ * (donor_fund_profile) — inside one transaction: if the agreement can't be saved,
+ * the terms saved a moment earlier are rolled back too.
  */
 @Slf4j
 @Service
@@ -56,13 +54,7 @@ public class FundingServiceImpl implements FundingService {
     private DonorFundProfileRepository profileRepository;
 
     @Autowired
-    private GrantRepository grantRepository;
-
-    @Autowired
     private FundingValidator validator;
-
-    @Autowired
-    private AgreementNamer agreementNamer;
 
     @Autowired
     private FundingQuery query;
@@ -79,7 +71,7 @@ public class FundingServiceImpl implements FundingService {
         FundProfileResponse terms = fundProfileService.createProfile(donor.getId(), request.getTerms());
         GrantDetailsResponse agreement = null;
         if (request.getAgreement() != null) {
-            agreement = grantService.createGrant(toGrantRequest(request.getAgreement(), terms, donor, null));
+            agreement = grantService.createGrant(toGrantRequest(request.getAgreement(), terms, null));
         }
         changeLog.recordCreated(terms, agreement, request.getActor(), request.getChangeNote());
         log.info("Funding created: profile {} / agreement {}", terms.getProfileCode(),
@@ -96,7 +88,7 @@ public class FundingServiceImpl implements FundingService {
             throw new ValidationException("Validation failed for one or more fields",
                     new HashMap<>(Map.of("donorId", "The donor of a funding record can't be changed")));
         }
-        GrantAgreement existing = grantRepository.findByFundProfileId(profileId).stream().findFirst().orElse(null);
+        Agreement existing = profile.getAgreement();
         validator.validate(request, donor, existing, false);
         // The record as it was, for the change log (read before anything is written).
         FundingResponse was = query.get(profileId);
@@ -106,18 +98,14 @@ public class FundingServiceImpl implements FundingService {
         GrantDetailsResponse agreement;
         if (request.getAgreement() == null) {
             // Terms-only edit: an agreement already signed is left as it is —
-            // except its total, a copy of the terms' committed amount, which
-            // must follow the terms.
-            if (existing != null) {
-                existing.setTotalGrantAmount(committedOf(terms));
-                grantRepository.save(existing);
-            }
-            agreement = existing != null ? grantService.getGrantById(existing.getId()) : null;
+            // except its amount, which follows the payment schedule.
+            grantService.syncAmount(profile);
+            agreement = grantService.toDetails(profileRepository.save(profile));
         } else if (existing != null) {
-            agreement = grantService.updateGrant(existing.getId(),
-                    toGrantRequest(request.getAgreement(), terms, donor, existing));
+            agreement = grantService.updateGrant(profileId,
+                    toGrantRequest(request.getAgreement(), terms, existing));
         } else {
-            agreement = grantService.createGrant(toGrantRequest(request.getAgreement(), terms, donor, null));
+            agreement = grantService.createGrant(toGrantRequest(request.getAgreement(), terms, null));
         }
         int logged = changeLog.recordUpdate(profileId, before, FundingSnapshot.of(terms, agreement), agreement,
                 request.getActor(), request.getChangeNote());
@@ -137,36 +125,27 @@ public class FundingServiceImpl implements FundingService {
         return query.list(donorId, stage);
     }
 
-    /** The terms' committed amount — what an agreement's total_grant_amount copies (first disbursement rule). */
-    private static java.math.BigDecimal committedOf(FundProfileResponse terms) {
-        return terms.getDisbursementRules() == null ? null : terms.getDisbursementRules().stream()
-                .findFirst()
-                .map(FundProfileResponse.DisbursementRuleItem::getTotalAmount)
-                .orElse(null);
-    }
-
     /**
-     * The grant request built from the form's agreement fields. Name, status and
+     * The grant request built from the form's agreement fields. Status and
      * approval are the server's: on update the current status and approval are
      * kept (approvalStatus left null = unchanged), and the document stays if no
      * new one is given.
      */
-    private CreateGrantRequest toGrantRequest(AgreementPart part, FundProfileResponse terms, DonorMaster donor,
-            GrantAgreement existing) {
+    private CreateGrantRequest toGrantRequest(AgreementPart part, FundProfileResponse terms,
+            Agreement existing) {
         String document = part.getAgreementDocumentPath();
         if ((document == null || document.isBlank()) && existing != null) {
-            document = existing.getAgreementDocumentPath();
+            document = existing.getDocumentPath();
         }
         return CreateGrantRequest.builder()
                 .fundProfileId(terms.getId())
-                .agreementName(agreementNamer.nameFor(existing, donor, terms, part.getStartDate()))
                 .agreementDate(part.getAgreementDate())
                 .startDate(part.getStartDate())
                 .endDate(part.getEndDate())
                 .description(part.getDescription())
                 .agreementDocumentPath(document)
-                .status(existing != null && existing.getGrantStatus() != null
-                        ? existing.getGrantStatus() : GrantStatus.ACTIVE)
+                .status(existing != null && existing.getStatus() != null
+                        ? existing.getStatus() : GrantStatus.ACTIVE)
                 .build();
     }
 }

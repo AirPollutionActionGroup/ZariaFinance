@@ -3,7 +3,7 @@
  * non-profit's books, dated back from today, using the Payment Master's
  * starter ledgers. They are saved with sample: true so they can be removed in
  * one go. A voucher whose ledgers no longer exist (renamed or deleted) is skipped.
- * A payment from an FCRA account is in the FC book, any other in LC; a payment of a payable
+ * A receipt or payment on an FCRA account is in the FC book, any other in LC; a payment of a payable
  * (Salary Payable, TDS Payable…) pays the oldest open journal lines of that ledger and book.
  */
 import { createVoucher, isPayableLedger, loadVouchers, payableItems, STORAGE_KEY } from './voucherStore.js';
@@ -90,7 +90,7 @@ export function addSampleVouchers(storage, master, { today = new Date(), actor =
         date: isoDaysAgo(today, days),
         accountId: account ? idOf.get(account) : '',
         mode: type === 'journal' ? '' : mode || '',
-        book: type === 'journal' || type === 'payment' ? book : undefined,
+        book: VOUCHER_TYPES[type].book ? book : undefined,
         tallyVoucherType: VOUCHER_TYPES[type].tally ? tallyTypeOf(type) : undefined,
         reference,
         narration,

@@ -16,8 +16,8 @@ vi.mock('../../donor-management/services/donorService.js', () => ({
 vi.mock('../../funding-agreements/services/fundingService.js', () => ({
   fundingService: {
     list: vi.fn().mockResolvedValue([
-      { profileId: 31, profileCode: 'FP-031', title: 'Education' },
-      { profileId: 32, profileCode: 'FP-032', title: 'Health camp' },
+      { profileId: 31, profileCode: 'FP-031', title: 'Education', committed: 1000000 },
+      { profileId: 32, profileCode: 'FP-032', title: 'Health camp', committed: 0 },
     ]),
     get: vi.fn((id) =>
       Promise.resolve(
@@ -54,7 +54,7 @@ vi.mock('../../funding-agreements/services/fundingService.js', () => ({
   },
 }));
 
-function Harness({ onForm, withDisbursement = true }) {
+function Harness({ onForm, withDisbursement = true, outstanding = null }) {
   const [form, setForm] = useState({
     donorId: '',
     donorName: '',
@@ -65,7 +65,7 @@ function Harness({ onForm, withDisbursement = true }) {
     trancheLabel: '',
   });
   onForm(form);
-  return <FundingFields value={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} withDisbursement={withDisbursement} />;
+  return <FundingFields value={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} withDisbursement={withDisbursement} outstanding={outstanding} />;
 }
 
 function renderFields(props = {}) {
@@ -147,5 +147,44 @@ describe('FundingFields', () => {
       disbursementType: 'Lump Sum',
       trancheId: '',
     });
+  }, 20000);
+
+  it('on a receipt, once a fund is chosen, shows committed, received and outstanding', async () => {
+    renderFields({ withDisbursement: false, outstanding: { received: { amount: 400000, count: 2 }, thisReceipt: 250000 } });
+    expect(screen.queryByRole('status', { name: 'Fund outstanding' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Donor' }), { target: { value: 'Asha' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Asha Trust' }));
+    await choose(/Fund profile/, /FP-031 · Education/);
+
+    const panel = within(await screen.findByRole('status', { name: 'Fund outstanding' }));
+    expect(panel.getByText('Committed').nextSibling).toHaveTextContent('₹10,00,000.00');
+    expect(panel.getByText('Received').nextSibling).toHaveTextContent('₹4,00,000.00');
+    expect(panel.getByText('(2 receipts)')).toBeInTheDocument();
+    expect(panel.getByText('Outstanding').nextSibling).toHaveTextContent('₹6,00,000.00');
+    expect(panel.getByText('₹3,50,000.00 outstanding after this receipt.')).toBeInTheDocument();
+  }, 20000);
+
+  it('warns (does not block) when a receipt is more than is outstanding', async () => {
+    renderFields({ withDisbursement: false, outstanding: { received: { amount: 900000, count: 1 }, thisReceipt: 150000 } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Donor' }), { target: { value: 'Asha' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Asha Trust' }));
+    await choose(/Fund profile/, /FP-031 · Education/);
+    expect(await screen.findByText('This receipt is ₹50,000.00 more than is outstanding.')).toBeInTheDocument();
+  }, 20000);
+
+  it('says when a receipt clears the fund', async () => {
+    renderFields({ withDisbursement: false, outstanding: { received: { amount: 400000, count: 1 }, thisReceipt: 600000 } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Donor' }), { target: { value: 'Asha' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Asha Trust' }));
+    await choose(/Fund profile/, /FP-031 · Education/);
+    expect(await screen.findByText('This receipt clears the fund.')).toBeInTheDocument();
+  }, 20000);
+
+  it('says so when a fund has no committed amount', async () => {
+    renderFields({ withDisbursement: false, outstanding: { received: { amount: 0, count: 0 }, thisReceipt: 0 } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Donor' }), { target: { value: 'Asha' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Asha Trust' }));
+    await choose(/Fund profile/, /FP-032 · Health camp/);
+    expect(await screen.findByText(/No committed amount is set on this fund yet/)).toBeInTheDocument();
   }, 20000);
 });

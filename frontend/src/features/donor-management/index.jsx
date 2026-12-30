@@ -5,8 +5,6 @@ import { DonorImportPage } from './pages/DonorImportPage.jsx';
 import { DonorCreatePage } from './pages/DonorCreatePage.jsx';
 import { DonorDetailPage } from './pages/DonorDetailPage.jsx';
 import { DonorEditPage } from './pages/DonorEditPage.jsx';
-import { useFundingRecords } from '../funding-agreements/hooks/useFunding.js';
-import { LoadingState } from '../../shared/components/index.js';
 import { Navigate, useParams } from 'react-router-dom';
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import { FundingListPage } from '../funding-agreements/pages/FundingListPage.jsx';
@@ -72,15 +70,6 @@ import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
 /**
  * Donor Management module definition — registered in app/modules.js.
  */
-/** Old /grants/:id URLs → the funding record of the agreement's fund profile. */
-function GrantToFunding({ edit = false }) {
-  const { id } = useParams();
-  const { records, isPending } = useFundingRecords();
-  if (isPending) return <LoadingState label="Opening funding…" />;
-  const profileId = records.find((r) => String(r.grantId) === String(id))?.profileId;
-  if (!profileId) return <Navigate to="/funding" replace />;
-  return <Navigate to={`/funding/${profileId}${edit ? '/edit' : ''}`} replace />;
-}
 
 /** Old /fund-profiles URLs → the same record under /funding (a funding record's id is its fund profile id). */
 function ToFunding({ edit = false }) {
@@ -133,8 +122,9 @@ export const donorManagementModule = {
     // The old Grant Agreement pages were removed too; their URLs lead to the agreement's funding record.
     { path: '/grants', element: <Navigate to="/funding" replace /> },
     { path: '/grants/new', element: <Navigate to="/funding/new" replace /> },
-    { path: '/grants/:id', element: <GrantToFunding /> },
-    { path: '/grants/:id/edit', element: <GrantToFunding edit /> },
+    // Old /grants/:id links: agreements no longer have ids of their own (they live on the funding record).
+    { path: '/grants/:id', element: <Navigate to="/funding" replace /> },
+    { path: '/grants/:id/edit', element: <Navigate to="/funding" replace /> },
     { path: '/programmes', element: <ProgrammesListPage /> },
     { path: '/programmes/new', element: <ProgrammeCreatePage /> },
     { path: '/programmes/:id', element: <ProgrammeDetailPage /> },

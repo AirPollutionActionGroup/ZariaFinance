@@ -9,7 +9,7 @@ const fcraColumns = [
   { key: 'foreignFundSourceType', header: 'Source' },
   { key: 'bankAccountRef', header: 'FCRA account' },
   { key: 'fundingCode', header: 'Funding', width: 130 },
-  { key: 'agreementName', header: 'Agreement' },
+  { key: 'purpose', header: 'Purpose' },
   { key: 'totalGrantAmount', header: 'Committed (₹)', align: 'right', render: (r) => formatInr(r.totalGrantAmount) },
   { key: 'receivedInr', header: 'Received (₹)', align: 'right', render: (r) => formatInr(r.receivedInr) },
 ];
@@ -30,7 +30,7 @@ export function ReportsPage() {
             title="FCRA register"
             columns={fcraColumns}
             rows={fcraQuery.data || []}
-            getRowKey={(r) => `${r.donorCode}-${r.grantId}`}
+            getRowKey={(r) => `${r.donorCode}-${r.fundProfileId}`}
             isLoading={fcraQuery.isPending}
             error={fcraQuery.isError ? fcraQuery.error : null}
             onRetry={fcraQuery.refetch}

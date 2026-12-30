@@ -6,8 +6,8 @@ import { inflowBudgetApi } from '../api/inflowBudgetApi.js';
  *
  * InflowBudgetLineResponse → view model: only `id` needs mapping (numeric on
  * the wire, string everywhere the page uses it — route params, search, keys).
- * Received money on a line is the credit notes raised against its tranche —
- * the backend adds them up, so there is nothing to record here.
+ * Received money on a line comes from posted receipt vouchers on its fund,
+ * filled into the fund's tranches in expected-date order by the backend.
  */
 function fromResponse(dto) {
   return { ...dto, id: String(dto.id) };

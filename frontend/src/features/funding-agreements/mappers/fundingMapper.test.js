@@ -141,11 +141,11 @@ describe('tranche identity', () => {
 });
 
 describe('fromFundingListItem', () => {
-  it('maps the server stage and class; an agreement without a profile has no page', () => {
-    expect(fromFundingListItem({ profileId: 4, fundClass: 'CLASS_B_UNRESTRICTED', stage: 'ON_HOLD', committed: '10' }))
-      .toMatchObject({ key: 'fp-4', href: '/funding/4', classCode: 'B', stage: 'onhold', committed: 10 });
-    expect(fromFundingListItem({ grantId: 3, fundClass: 'B', stage: 'PENDING' }))
-      .toMatchObject({ key: 'ga-3', href: null, classCode: 'B', stage: 'pending' });
+  it('maps the server stage and class, and whether the record has its agreement', () => {
+    expect(fromFundingListItem({ profileId: 4, hasAgreement: true, fundClass: 'CLASS_B_UNRESTRICTED', stage: 'ON_HOLD', committed: '10' }))
+      .toMatchObject({ key: 'fp-4', href: '/funding/4', hasAgreement: true, classCode: 'B', stage: 'onhold', committed: 10 });
+    expect(fromFundingListItem({ profileId: 3, hasAgreement: false, fundClass: 'B', stage: 'TERMS' }))
+      .toMatchObject({ key: 'fp-3', href: '/funding/3', hasAgreement: false, classCode: 'B', stage: 'terms' });
   });
 });
 

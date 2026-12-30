@@ -5,6 +5,9 @@ import {
   createVoucher,
   deleteVouchersOfType,
   financialYear,
+  financialYearCode,
+  fundReceived,
+  fundTransactions,
   formatBalance,
   fundingText,
   journalEntries,
@@ -44,15 +47,22 @@ describe('numbers and amounts', () => {
     expect(financialYear('2026-12-14')).toBe('2026-27');
   });
 
-  it('numbers each type separately within a financial year', () => {
+  it('numbers each type and book separately within a financial year', () => {
     const list = [
-      { type: 'receipt', number: 'RV/2026-27/0007' },
-      { type: 'payment', number: 'PV/2026-27/0002' },
-      { type: 'receipt', number: 'RV/2025-26/0040' },
+      { type: 'receipt', number: 'RVLC2627-0007' },
+      { type: 'receipt', number: 'RVFC2627-0003' },
+      { type: 'payment', number: 'PVFC2627-0002' },
+      { type: 'receipt', number: 'RVLC2526-0040' },
+      { type: 'receipt', number: 'RV/2026-27/0099' },
     ];
-    expect(nextNumber(list, 'receipt', '2026-12-14')).toBe('RV/2026-27/0008');
-    expect(nextNumber(list, 'journal', '2026-12-14')).toBe('JV/2026-27/0001');
-    expect(nextNumber(list, 'receipt', '2027-04-02')).toBe('RV/2027-28/0001');
+    expect(financialYearCode('2027-03-31')).toBe('2627');
+    expect(nextNumber(list, 'receipt', '2026-12-14', 'LC')).toBe('RVLC2627-0008');
+    expect(nextNumber(list, 'receipt', '2026-12-14', 'FC')).toBe('RVFC2627-0004');
+    expect(nextNumber(list, 'payment', '2026-12-14', 'LC')).toBe('PVLC2627-0001');
+    expect(nextNumber(list, 'journal', '2026-12-14', 'FC')).toBe('JVFC2627-0001');
+    expect(nextNumber(list, 'receipt', '2027-04-02', 'LC')).toBe('RVLC2728-0001');
+    // A cash account kept in both books: no book in the number.
+    expect(nextNumber(list, 'receipt', '2026-12-14')).toBe('RV2627-0001');
   });
 
   it('reads amounts with commas and rejects text', () => {
@@ -68,11 +78,11 @@ describe('receipt and payment', () => {
     const v = createVoucher(
       storage,
       'receipt',
-      { date: '2026-12-14', accountId: id('FCRA Designated Account'), mode: 'NEFT', reference: 'UTR123', lines: [{ ledgerId: id('Foreign Contribution Grants (FCRA)'), amount: '5,00,000' }, { ledgerId: '', amount: '' }] },
+      { date: '2026-12-14', book: 'LC', accountId: id('FCRA Designated Account'), mode: 'NEFT', reference: 'UTR123', lines: [{ ledgerId: id('Foreign Contribution Grants (FCRA)'), amount: '5,00,000' }, { ledgerId: '', amount: '' }] },
       master,
       { actor: 'Asha' },
     );
-    expect(v).toMatchObject({ number: 'RV/2026-27/0001', status: 'POSTED', createdBy: 'Asha' });
+    expect(v).toMatchObject({ number: 'RVLC2627-0001', status: 'POSTED', createdBy: 'Asha' });
     expect(v.lines).toHaveLength(1);
     expect(voucherTotal(v)).toBe(500000);
     expect(postings(v).map((p) => `${p.side} ${p.amount}`)).toEqual(['Dr 500000', 'Cr 500000']);
@@ -96,6 +106,7 @@ describe('receipt and payment', () => {
 describe('receipt funding link', () => {
   const receipt = (id, funding) => ({
     date: '2026-12-14',
+    book: 'LC',
     accountId: id('FCRA Designated Account'),
     mode: 'NEFT',
     lines: [{ ledgerId: id('Foreign Contribution Grants (FCRA)'), amount: '1,00,000' }],
@@ -169,7 +180,7 @@ describe('contra', () => {
       { date: '2026-12-14', accountId: id('Cash'), mode: 'Cash', lines: [{ ledgerId: id('Local Bank Account'), amount: '20,000' }] },
       master,
     );
-    expect(v.number).toBe('CV/2026-27/0001');
+    expect(v.number).toBe('CV2627-0001'); // from Cash: kept in both books
     expect(postings(v).map((p) => `${p.side} ${p.amount}`)).toEqual(['Dr 20000', 'Cr 20000']);
     const balances = ledgerBalances(master, loadVouchers(storage));
     expect(formatBalance(balances.get(id('Local Bank Account')))).toBe('₹20,000.00 Dr');
@@ -197,13 +208,13 @@ describe('journal', () => {
   it('balances debits and credits', () => {
     const { storage, master, id } = setup();
     const v = createVoucher(storage, 'journal', { date: '2026-12-31', book: 'LC', tallyVoucherType: 'Journal', narration: 'December salary', lines: lines(id) }, master);
-    expect(v.number).toBe('JV/2026-27/0001');
+    expect(v.number).toBe('JVLC2627-0001');
     expect(v.book).toBe('LC');
     expect(voucherTotal(v)).toBe(50000);
     expect(v.lines.map((l) => l.side)).toEqual(['Dr', 'Cr', 'Cr']);
   });
 
-  it('needs a Book (LC or FC) on journals and payments; receipts and contras don’t save one', () => {
+  it('needs a Book (LC or FC) on journals, payments and receipts; contras don’t save one', () => {
     const { storage, master, id } = setup('FC');
     expect(validateVoucher('journal', { date: '2026-12-31', lines: lines(id) }, master).book).toMatch(/book/);
     expect(validateVoucher('journal', { date: '2026-12-31', book: 'XX', lines: lines(id) }, master).book).toBeTruthy();
@@ -211,7 +222,8 @@ describe('journal', () => {
     expect(p.book).toBe('FC');
     expect(validateVoucher('payment', { date: '2026-12-14', accountId: id('Cash'), mode: 'Cash', lines: [{ ledgerId: id('Office Rent'), amount: '10' }] }, master).book).toMatch(/book/);
     const r = createVoucher(storage, 'receipt', { date: '2026-12-14', accountId: id('Cash'), mode: 'Cash', book: 'FC', lines: [{ ledgerId: id('Donations'), amount: '10' }] }, master);
-    expect(r.book).toBeNull();
+    expect(r.book).toBe('FC');
+    expect(validateVoucher('receipt', { date: '2026-12-14', accountId: id('Cash'), mode: 'Cash', lines: [{ ledgerId: id('Donations'), amount: '10' }] }, master).book).toMatch(/book/);
     const c = createVoucher(storage, 'contra', { date: '2026-12-14', accountId: id('Cash'), mode: 'Cash', tallyVoucherNo: '9', lines: [{ ledgerId: id('Petty Cash'), amount: '10' }] }, master);
     // A contra keeps its Tally Vch Type / No (to match Tally on import).
     expect(c).toMatchObject({ tallyVoucherType: 'Contra', tallyVoucherNo: '9' });
@@ -237,7 +249,7 @@ describe('journal', () => {
 
   it('receipts keep a Tally Vch Type / Vch No, defaulting to Receipt', () => {
     const { storage, master, id } = setup();
-    const rec = (extra) => ({ date: '2026-12-14', accountId: id('Cash'), mode: 'Cash', lines: [{ ledgerId: id('Donations'), amount: '10' }], ...extra });
+    const rec = (extra) => ({ date: '2026-12-14', book: 'LC', accountId: id('Cash'), mode: 'Cash', lines: [{ ledgerId: id('Donations'), amount: '10' }], ...extra });
     expect(createVoucher(storage, 'receipt', rec({}), master)).toMatchObject({ tallyVoucherType: 'Receipt', tallyVoucherNo: '' });
     expect(createVoucher(storage, 'receipt', rec({ tallyVoucherType: 'Cash Receipt', tallyVoucherNo: '12' }), master)).toMatchObject({ tallyVoucherType: 'Cash Receipt', tallyVoucherNo: '12' });
     expect(() => createVoucher(storage, 'receipt', rec({ tallyVoucherType: 'Cash Receipt', tallyVoucherNo: '12' }), master)).toThrow(ValidationError);
@@ -459,7 +471,7 @@ describe('paying against a journal', () => {
   it('a journal with payments can’t be cancelled or lose its paid lines; cancelling the payment frees it', () => {
     const { storage, master, jv, pay, id } = booked();
     const p = createVoucher(storage, 'payment', pay(600), master);
-    expect(() => cancelVoucher(storage, jv.id, { reason: 'Wrong' })).toThrow(/PV\/2026-27\/0001 is paid against this journal/);
+    expect(() => cancelVoucher(storage, jv.id, { reason: 'Wrong' })).toThrow(/PVFC2627-0001 is paid against this journal/);
 
     // The edit form carries each line's id (lineId), so the payment stays linked.
     const form = (salaryCredit) => ({
@@ -486,5 +498,59 @@ describe('paying against a journal', () => {
     expect(cancelVoucher(storage, jv.id, { reason: 'Wrong' }).status).toBe('CANCELLED');
     // A cancelled journal is no longer open to pay.
     expect(() => createVoucher(storage, 'payment', pay(100), master)).toThrow(ValidationError);
+  });
+});
+
+describe('fund received', () => {
+  it('adds up posted receipts naming the fund, leaving out cancelled ones and the one being edited', () => {
+    const receipt = (id, fundId, amount, status = 'POSTED', type = 'receipt') => ({
+      id,
+      type,
+      status,
+      funding: fundId == null ? null : { donorId: 1, fundId },
+      lines: [{ side: 'Cr', amount }],
+    });
+    const list = [
+      receipt('a', 31, 100000),
+      receipt('b', '31', 50000.5),
+      receipt('c', 31, 70000, 'CANCELLED'),
+      receipt('d', 32, 9000),
+      receipt('e', null, 4000),
+      receipt('f', 31, 1000, 'POSTED', 'payment'),
+    ];
+    expect(fundReceived(list, 31)).toEqual({ amount: 150000.5, count: 2 });
+    expect(fundReceived(list, '31', 'a')).toEqual({ amount: 50000.5, count: 1 });
+    expect(fundReceived(list, '')).toEqual({ amount: 0, count: 0 });
+  });
+});
+
+describe('fundTransactions', () => {
+  const fund = { donorId: 7, donorName: 'Synthetic Donor', fundId: 31, fundLabel: 'SYN-FP · Test' };
+  const other = { ...fund, fundId: 32 };
+  const list = [
+    { id: 'r1', type: 'receipt', number: 'RVLC2627-0001', date: '2026-06-01', mode: 'NEFT', reference: 'UTR1', status: 'POSTED', funding: fund, lines: [{ ledgerId: 'don', amount: 500 }] },
+    { id: 'r2', type: 'receipt', number: 'RVLC2627-0002', date: '2026-06-02', status: 'CANCELLED', funding: fund, lines: [{ ledgerId: 'don', amount: 900 }] },
+    { id: 'r3', type: 'receipt', number: 'RVLC2627-0003', date: '2026-06-03', status: 'POSTED', funding: other, lines: [{ ledgerId: 'don', amount: 900 }] },
+    {
+      id: 'p1', type: 'payment', number: 'PVLC2627-0001', date: '2026-06-05', mode: 'UPI', status: 'POSTED',
+      lines: [
+        { ledgerId: 'rent', amount: 100, funding: fund },
+        { ledgerId: 'pay', amount: 40, against: { voucherId: 'j1', lineId: 'x', funding: fund } },
+        { ledgerId: 'rent', amount: 999, funding: other },
+      ],
+    },
+    // A journal charging the fund is not money out by itself.
+    { id: 'j1', type: 'journal', number: 'JVLC2627-0001', date: '2026-06-04', status: 'POSTED', entries: [{ funding: fund }], lines: [{ ledgerId: 'sal', side: 'Dr', amount: 40, entry: 0 }, { ledgerId: 'pay', side: 'Cr', amount: 40, entry: 0 }] },
+  ];
+
+  it('lists the posted receipts naming the fund and the payment lines charged to it', () => {
+    const rows = fundTransactions(list, '31', new Map([['rent', 'Office Rent'], ['pay', 'Salary Payable']]));
+    expect(rows.map((r) => [r.type, r.id, r.amount, r.partyName])).toEqual([
+      ['CREDIT', 'RVLC2627-0001', 500, 'Synthetic Donor'],
+      ['DEBIT', 'PVLC2627-0001', 140, 'Office Rent, Salary Payable'],
+    ]);
+    expect(rows[0]).toMatchObject({ date: '2026-06-01', paymentModeLabel: 'NEFT', reference: 'UTR1', href: '/receipt-vouchers/r1' });
+    expect(rows[1].href).toBe('/payment-vouchers/p1');
+    expect(fundTransactions(list, null)).toEqual([]);
   });
 });

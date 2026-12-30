@@ -24,8 +24,7 @@ import { foreignContributionDefaults, formatForeign } from '../../donor-manageme
  * saved with it (donor_disbursement_rule). Editing an older FC record saved
  * before these fields existed doesn't require them.
  *
- * There is no agreement-name field: the server names the agreement when it is
- * first saved (AgreementNamer — donor · purpose/programme · FY) and keeps it.
+ * An agreement has no name of its own: screens show the record's purpose and FP code.
  */
 export const agreementSchema = z
   .object({

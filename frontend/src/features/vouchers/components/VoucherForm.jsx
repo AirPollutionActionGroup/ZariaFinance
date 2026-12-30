@@ -6,7 +6,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import LinkIcon from '@mui/icons-material/Link';
 import { isCashOrBankLedger } from '../../payment-master/lib/accountStore.js';
 import { accentButtonSx, Field, plainButtonSx } from '../../payment-master/components/MasterParts.jsx';
-import { formatBalance, formatINR, fundingText, isCashAccount, journalEntries, ledgerBalances, nextNumber, parseAmount, payableItems, validateVoucher, voucherBook } from '../lib/voucherStore.js';
+import { formatBalance, formatINR, fundingText, fundReceived, isCashAccount, journalEntries, ledgerBalances, nextNumber, parseAmount, payableItems, round2, validateVoucher, voucherBook } from '../lib/voucherStore.js';
 import { PAYMENT_MODES, referenceLabel, tallyTypeOf, VOUCHER_TYPES } from '../lib/voucherTypes.js';
 import { FundingFields } from './FundingFields.jsx';
 import { LedgerPicker } from './LedgerPicker.jsx';
@@ -115,7 +115,7 @@ export function VoucherForm({ type, master, vouchers, editing = null, saving = f
   );
   const openByKey = useMemo(() => new Map(openItems.map((item) => [item.key, item])), [openItems]);
   const addedKeys = new Set(form.lines.filter((l) => l.against).map((l) => `${l.against.voucherId}:${l.against.lineId}`));
-  const number = editing ? editing.number : nextNumber(vouchers, type, form.date || todayIso());
+  const number = editing ? editing.number : nextNumber(vouchers, type, form.date || todayIso(), ledgerBook);
   const cashAccount = form.accountId && isCashAccount(master, form.accountId);
 
   const total = form.lines.reduce((t, l) => {
@@ -407,7 +407,14 @@ export function VoucherForm({ type, master, vouchers, editing = null, saving = f
                   borderColor: 'divider',
                 }}
               >
-                <FundingFields value={form} onChange={patchFunding} errors={errors} withDisbursement={cfg.disbursement} book={cfg.book ? form.book : null} />
+                <FundingFields
+                  value={form}
+                  onChange={patchFunding}
+                  errors={errors}
+                  withDisbursement={cfg.disbursement}
+                  book={cfg.book ? form.book : null}
+                  outstanding={type === 'receipt' && form.fundId ? { received: fundReceived(vouchers, form.fundId, editing?.id), thisReceipt: round2(total) } : null}
+                />
               </Box>
             ) : null}
 

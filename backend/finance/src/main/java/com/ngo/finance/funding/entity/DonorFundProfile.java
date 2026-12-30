@@ -9,6 +9,7 @@ import com.ngo.finance.programme.entity.Programme;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -43,7 +44,7 @@ import lombok.ToString;
 @ToString(exclude = { "donor", "programme", "geographies", "utilisationRules", "disbursementRules" })
 public class DonorFundProfile extends AuditEntity {
 
-    /** System-generated FP-{year}-{nnn}; assigned once on create and never changed. */
+    /** System-generated FPFC-2627-001 / FPLC-2627-002 (see ProfileCodes); assigned once on create and never changed. */
     @Column(name = "profile_code", length = 30, nullable = false, unique = true, updatable = false)
     private String profileCode;
 
@@ -91,6 +92,10 @@ public class DonorFundProfile extends AuditEntity {
     @Builder.Default
     private Integer trancheSeq = 0;
 
+    /** The signed agreement, on this same row; null until one is recorded ("Terms only"). */
+    @Embedded
+    private Agreement agreement;
+
     @OneToMany(mappedBy = "fundProfile", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<SpendableGeography> geographies = new ArrayList<>();
@@ -102,6 +107,21 @@ public class DonorFundProfile extends AuditEntity {
     @OneToMany(mappedBy = "fundProfile", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<DonorDisbursementRule> disbursementRules = new ArrayList<>();
+
+    /**
+     * What the record commits: the payment schedule's total (first disbursement rule),
+     * else — for older records with no schedule — the amount on the agreement.
+     */
+    public BigDecimal committedAmount() {
+        BigDecimal scheduled = disbursementRules.stream()
+                .findFirst()
+                .map(DonorDisbursementRule::getTotalAmount)
+                .orElse(null);
+        if (scheduled != null) {
+            return scheduled;
+        }
+        return agreement != null ? agreement.getAmount() : null;
+    }
 
     /**
      * Gives every tranche that has no code yet the next one: {profileCode}-T{n}.

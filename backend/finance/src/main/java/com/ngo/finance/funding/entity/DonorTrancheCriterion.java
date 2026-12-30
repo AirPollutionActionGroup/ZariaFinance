@@ -33,7 +33,7 @@ public class DonorTrancheCriterion extends AuditEntity {
     @Column(name = "amount_criteria", nullable = false, precision = 19, scale = 2)
     private BigDecimal amountCriteria;
 
-    /** Permanent code, {profileCode}-T{n} (e.g. FP-2026-001-T2) — set once, never changed or reused. */
+    /** Permanent code, {profileCode}-T{n} (e.g. FPLC-2627-001-T2) — set once, never changed or reused. */
     @Column(name = "tranche_code", length = 40, nullable = false, unique = true, updatable = false)
     private String trancheCode;
 

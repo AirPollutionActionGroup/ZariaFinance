@@ -20,13 +20,14 @@ import { TypeBadge } from '../../vouchers/components/VoucherParts.jsx';
 import { DropZone } from '../../vouchers/components/TallyImportParts.jsx';
 import { TallyVoucherImportPage } from '../../vouchers/pages/TallyJournalImportPage.jsx';
 import { dayBookCounts, IMPORT_ORDER, readDayBookFile, rememberDayBook, rememberedDayBook } from '../../vouchers/lib/dayBookFile.js';
+import { guessDayBookBook, missingLedgers } from '../../vouchers/lib/tallyJournalImport.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What each voucher import is for, in the order they should be run. */
 const STEP_TEXT = {
   journal: 'Expenses and payables booked in Tally. Import these before payments.',
-  payment: 'Money paid out. Each line is linked to the journal it pays, so import journals first.',
+  payment: 'Money paid out, linked to the journals it pays — so journals go first.',
   receipt: 'Money received, with the donor and fund from the cost centre.',
   contra: 'Transfers between your own cash and bank accounts.',
 };
@@ -34,7 +35,7 @@ const STEP_TEXT = {
 const actionSx = { textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', borderRadius: 1.5 };
 
 /** The circle on the left of a step: its number, or a tick once the step is done. */
-function StepMarker({ n, done, last }) {
+function StepMarker({ n, done, warn, last }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: 28 }}>
       <Box
@@ -50,10 +51,12 @@ function StepMarker({ n, done, last }) {
           mt: 2,
           ...(done
             ? { bgcolor: 'success.main', color: 'success.contrastText' }
-            : { border: 1.5, borderColor: 'text.disabled', color: 'text.secondary', bgcolor: 'background.paper' }),
+            : warn
+              ? { bgcolor: 'warning.main', color: 'warning.contrastText' }
+              : { border: 1.5, borderColor: 'text.disabled', color: 'text.secondary', bgcolor: 'background.paper' }),
         }}
       >
-        {done ? <CheckRoundedIcon sx={{ fontSize: 17 }} /> : n}
+        {done ? <CheckRoundedIcon sx={{ fontSize: 17 }} /> : warn ? '!' : n}
       </Box>
       {last ? null : <Box aria-hidden sx={{ flex: 1, width: 2, mt: 0.75, mb: -2.25, bgcolor: done ? 'success.main' : 'divider', borderRadius: 1, opacity: done ? 0.5 : 1 }} />}
     </Box>
@@ -61,11 +64,11 @@ function StepMarker({ n, done, last }) {
 }
 
 /** One numbered step: the marker and line on the left, its card on the right. */
-function Step({ n, done, last, icon, title, hint, action, children }) {
+function Step({ n, done, warn, last, icon, title, hint, action, children }) {
   return (
     <Box sx={{ display: 'flex', gap: { xs: 1.25, sm: 2 } }}>
-      <StepMarker n={n} done={done} last={last} />
-      <Paper variant="outlined" sx={{ flex: 1, minWidth: 0, p: { xs: 1.75, sm: 2.25 }, borderRadius: 2.5, mb: last ? 0 : 2 }}>
+      <StepMarker n={n} done={done} warn={warn} last={last} />
+      <Paper variant="outlined" sx={{ flex: 1, minWidth: 0, p: { xs: 1.75, sm: 2.25 }, borderRadius: 2.5, mb: last ? 0 : 2, borderColor: warn ? (t) => alpha(t.palette.warning.main, 0.6) : undefined }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
           <Box
             aria-hidden
@@ -77,6 +80,7 @@ function Step({ n, done, last, icon, title, hint, action, children }) {
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Typography sx={{ fontSize: 15.5, fontWeight: 650 }}>{title}</Typography>
               {done ? <Chip size="small" label="Done" color="success" variant="outlined" sx={{ height: 20, fontSize: 11, fontWeight: 600 }} /> : null}
+              {warn ? <Chip size="small" label="Check" color="warning" variant="outlined" sx={{ height: 20, fontSize: 11, fontWeight: 600 }} /> : null}
             </Stack>
             <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mt: 0.25 }}>{hint}</Typography>
           </Box>
@@ -110,6 +114,7 @@ function VoucherRow({ type, count, fromTally, isNext, disabled, onOpen, onImport
   const fresh = count ? count.inFile - count.already : 0;
   const allIn = Boolean(count?.inFile) && !fresh;
   const share = count?.inFile ? (count.already / count.inFile) * 100 : 0;
+  const none = Boolean(count) && !count.inFile;
   return (
     <Box
       sx={{
@@ -117,7 +122,8 @@ function VoucherRow({ type, count, fromTally, isNext, disabled, onOpen, onImport
         gridTemplateColumns: { xs: '1fr', md: '40px minmax(0, 1fr) 250px auto' },
         gap: { xs: 1.25, md: 2 },
         alignItems: 'center',
-        p: 1.75,
+        p: none ? 1.25 : 1.75,
+        opacity: none ? 0.72 : 1,
         border: 1,
         borderColor: isNext ? alpha(cfg.hue, 0.55) : 'divider',
         borderRadius: 2,
@@ -126,13 +132,13 @@ function VoucherRow({ type, count, fromTally, isNext, disabled, onOpen, onImport
         '&:hover': { borderColor: alpha(cfg.hue, 0.55) },
       }}
     >
-      <TypeBadge type={type} size={40} />
+      <TypeBadge type={type} size={none ? 32 : 40} />
       <Box sx={{ minWidth: 0 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Typography sx={{ fontSize: 14.5, fontWeight: 650 }}>{cfg.title}</Typography>
           {isNext ? <Chip size="small" label="Next" sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: alpha(cfg.hue, 0.14), color: cfg.hue }} /> : null}
         </Stack>
-        <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{STEP_TEXT[type]}</Typography>
+        {none ? null : <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{STEP_TEXT[type]}</Typography>}
       </Box>
       <Box sx={{ minWidth: 0 }}>
         {count ? (
@@ -168,6 +174,7 @@ function VoucherRow({ type, count, fromTally, isNext, disabled, onOpen, onImport
         <Button size="small" onClick={onOpen} sx={plainButtonSx}>
           Open list
         </Button>
+        {none ? null : (
         <Button
           size="small"
           variant={isNext ? 'contained' : 'outlined'}
@@ -179,6 +186,7 @@ function VoucherRow({ type, count, fromTally, isNext, disabled, onOpen, onImport
         >
           Import {noun}s
         </Button>
+        )}
       </Stack>
     </Box>
   );
@@ -211,11 +219,16 @@ export function TallyImportPage() {
   const lc = ledgerCount('LC');
   const fc = ledgerCount('FC');
 
+  // The book the Day Book goes into (from its company name), and its ledgers that chart doesn't have yet.
+  const fileBook = file ? guessDayBookBook(file.dayBook.company) : null;
+  const notInChart = useMemo(() => (file && master ? missingLedgers(file.dayBook, master, fileBook, () => true) : []), [file, master, fileBook]);
+
   const fresh = (type) => (counts?.[type] ? counts[type].inFile - counts[type].already : 0);
   const totalFresh = IMPORT_ORDER.reduce((sum, type) => sum + fresh(type), 0);
   const totalInFile = counts ? IMPORT_ORDER.reduce((sum, type) => sum + counts[type].inFile, 0) : 0;
   const nextType = IMPORT_ORDER.find((type) => fresh(type) > 0) || null;
-  const ledgersDone = lc + fc > 0;
+  const ledgersWarn = notInChart.length > 0;
+  const ledgersDone = lc + fc > 0 && !ledgersWarn;
   const vouchersDone = Boolean(counts) && totalInFile > 0 && totalFresh === 0;
 
   const choose = async (picked) => {
@@ -245,7 +258,7 @@ export function TallyImportPage() {
           Tally Import
         </Typography>
         <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 0.5 }}>
-          Bring your Tally data in, in this order: ledgers first, then the Day Book’s journals, payments, receipts and contras. Saved in this browser only.
+          Bring your Tally data in, in this order: ledgers first, then the Day Book’s journals, payments, receipts and contras. Vouchers already imported are skipped, so a file can be imported again safely.
         </Typography>
       </Box>
 
@@ -273,6 +286,7 @@ export function TallyImportPage() {
       <Step
         n={1}
         done={ledgersDone}
+        warn={ledgersWarn}
         icon={<AccountTreeOutlinedIcon sx={{ fontSize: 20, color: 'text.secondary' }} />}
         title="Ledgers (chart of accounts)"
         hint="Tally’s List of Ledgers exported to Excel, into the LC or FC chart of the Payment Master."
@@ -301,13 +315,31 @@ export function TallyImportPage() {
               ['LC', 'Local', lc],
               ['FC', 'FCRA', fc],
             ].map(([book, name, n]) => (
-              <Box key={book} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 0.75, borderRadius: 1.5, bgcolor: (t) => alpha(t.palette.text.primary, 0.04) }}>
+              <Box
+                key={book}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1,
+                  px: 1.25,
+                  py: 0.75,
+                  borderRadius: 1.5,
+                  bgcolor: (t) => (book === fileBook && ledgersWarn ? alpha(t.palette.warning.main, 0.1) : alpha(t.palette.text.primary, 0.04)),
+                }}
+              >
                 <Typography sx={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '.04em' }}>{book}</Typography>
                 <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{name}</Typography>
                 <Typography sx={{ fontSize: 12.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{n ? plural(n, 'ledger') : 'empty'}</Typography>
+                {book === fileBook ? <Typography sx={{ fontSize: 11.5, color: 'text.secondary' }}>· the Day Book’s book</Typography> : null}
               </Box>
             ))}
           </Stack>
+        ) : null}
+        {ledgersWarn ? (
+          <Alert severity="warning" sx={{ mt: 1.5, fontSize: 13 }}>
+            <b>{plural(notInChart.length, 'ledger')}</b> in the Day Book {notInChart.length === 1 ? 'is' : 'are'} not in the {fileBook} chart (e.g. {notInChart.slice(0, 3).map((n) => `“${n}”`).join(', ')}
+            {notInChart.length > 3 ? '…' : ''}). Import Tally’s {fileBook} List of Ledgers first — or place them one by one during each voucher import.
+          </Alert>
         ) : null}
       </Step>
 
@@ -325,6 +357,14 @@ export function TallyImportPage() {
           </Alert>
         ) : null}
         <DropZone file={file} reading={reading} onFile={choose} />
+        {counts ? (
+          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', mt: 1.5 }}>
+            <Chip size="small" label={`Goes into ${fileBook} · ${fileBook === 'FC' ? 'FCRA' : 'Local'}`} sx={{ fontWeight: 600 }} />
+            {IMPORT_ORDER.filter((t) => counts[t].inFile).map((t) => (
+              <Chip key={t} size="small" variant="outlined" label={plural(counts[t].inFile, VOUCHER_TYPES[t].label.toLowerCase())} />
+            ))}
+          </Stack>
+        ) : null}
       </Step>
 
       {/* 3. The vouchers in the Day Book */}
@@ -352,7 +392,7 @@ export function TallyImportPage() {
         </Box>
       </Step>
 
-      {master ? <TallyImportDialog open={ledgersOpen} master={master} book="LC" onClose={() => setLedgersOpen(false)} onImported={ledgersImported} /> : null}
+      {master ? <TallyImportDialog key={fileBook || 'LC'} open={ledgersOpen} master={master} book={fileBook || 'LC'} onClose={() => setLedgersOpen(false)} onImported={ledgersImported} /> : null}
 
       <Snackbar open={Boolean(toast)} autoHideDuration={6000} onClose={() => setToast(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         {toast ? (
