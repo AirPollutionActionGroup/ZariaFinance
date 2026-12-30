@@ -13,6 +13,7 @@
 
 import {
   addAccounts,
+  BUILT_IN,
   BUILT_IN_GROUPS,
   DEFAULT_SIDE,
   EXTRA_KIND,
@@ -24,24 +25,28 @@ import {
   natureOfGroup,
   newId,
 } from './accountStore.js';
+import { DEFAULT_LEDGERS } from './defaultAccounts.js';
 
 const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 const NATURE_HEADERS = { assets: NATURE.ASSETS, liabilities: NATURE.LIABILITIES, income: NATURE.INCOME, expenses: NATURE.EXPENSES };
 
-/** Names Tally companies often give their own groups instead of the standard ones. */
+/** Names Tally companies often give their own groups instead of the standard ones → the standard group's name. */
 const BUILT_IN_ALIASES = {
-  creditors: 'g-sundry-creditors',
-  debtors: 'g-sundry-debtors',
-  corpus: 'g-capital-account',
-  'corpus fund': 'g-capital-account',
-  'direct expense': 'g-direct-expenses',
-  'indirect expense': 'g-indirect-expenses',
-  'direct income': 'g-direct-incomes',
-  'indirect income': 'g-indirect-incomes',
-  'bank account': 'g-bank-accounts',
-  'cash in hand': 'g-cash-in-hand',
+  creditors: BUILT_IN.SUNDRY_CREDITORS,
+  debtors: BUILT_IN.SUNDRY_DEBTORS,
+  corpus: 'Capital Account',
+  'corpus fund': 'Capital Account',
+  'direct expense': 'Direct Expenses',
+  'indirect expense': 'Indirect Expenses',
+  'direct income': 'Direct Incomes',
+  'indirect income': 'Indirect Incomes',
+  'bank account': BUILT_IN.BANK_ACCOUNTS,
+  'cash in hand': BUILT_IN.CASH_IN_HAND,
 };
+
+/** The starter ledgers (defaultAccounts.js), by name: one still unused and empty may give its name to a group. */
+const STARTER_LEDGERS = new Set(DEFAULT_LEDGERS.map((l) => norm(l.name)));
 
 const ROOT = (nature) => `root:${nature}`;
 const isRoot = (key) => String(key).startsWith('root:');
@@ -190,7 +195,8 @@ export function inferParents(entries, hints = new Map()) {
  */
 export function planImport(master, parsed, { hints = new Map() } = {}) {
   const sheetNames = new Set(parsed.groups.map((g) => norm(g.name)));
-  const builtInByName = new Map(BUILT_IN_GROUPS.map((g) => [norm(g.name), g]));
+  const builtIns = master.groups.filter((g) => g.builtIn);
+  const builtInByName = new Map(builtIns.map((g) => [norm(g.name), g]));
   const userGroups = new Map(master.groups.filter((g) => !g.builtIn).map((g) => [norm(g.name), g]));
   const ledgerByName = new Map(master.ledgers.map((l) => [norm(l.name), l]));
   const used = master.usedLedgerIds || new Set();
@@ -198,7 +204,7 @@ export function planImport(master, parsed, { hints = new Map() } = {}) {
   // A renamed standard group counts as the standard one, unless the sheet also lists the standard one.
   const builtInFor = (n) => {
     if (builtInByName.has(n)) return builtInByName.get(n);
-    const alias = BUILT_IN_GROUPS.find((b) => b.id === BUILT_IN_ALIASES[n]);
+    const alias = BUILT_IN_ALIASES[n] ? builtInByName.get(norm(BUILT_IN_ALIASES[n])) : null;
     return alias && !sheetNames.has(norm(alias.name)) ? alias : null;
   };
 
@@ -206,12 +212,12 @@ export function planImport(master, parsed, { hints = new Map() } = {}) {
     const n = norm(g.name);
     const base = { key: `new:${i}`, name: g.name, nature: g.nature, ledgers: g.ledgers, check: false };
     const builtIn = builtInFor(n);
-    if (builtIn) return { ...base, key: builtIn.id, id: builtIn.id, action: 'builtin', target: builtIn.name, fixedParent: builtIn.parentId || ROOT(natureOf(builtIn)) };
+    if (builtIn) return { ...base, key: builtIn.id, id: builtIn.id, action: 'builtin', target: builtIn.name, fixedParent: builtIn.parentId || ROOT(natureOf(builtIns, builtIn)) };
     const existing = userGroups.get(n);
     if (existing) return { ...base, key: existing.id, id: existing.id, action: 'existing', fixedParent: existing.parentId || ROOT(g.nature) };
     const clash = ledgerByName.get(n);
     if (clash) {
-      const starter = !clash.builtIn && String(clash.id).startsWith('d-l-') && !used.has(clash.id) && !Number(clash.openingBalance);
+      const starter = !clash.builtIn && STARTER_LEDGERS.has(n) && !used.has(clash.id) && !Number(clash.openingBalance);
       return starter
         ? { ...base, action: 'replace', replaceLedgerId: clash.id }
         : { ...base, action: 'conflict', reason: `A ledger “${clash.name}” already has this name${used.has(clash.id) ? ' and is used in vouchers' : ''}. Rename it, then import again.` };
@@ -257,8 +263,8 @@ export function planImport(master, parsed, { hints = new Map() } = {}) {
   return { book: master.book, groups, ledgers };
 }
 
-/** A group the same across sheets: a standard group by its id (renamed or not), any other by its name. */
-const identOf = (g) => (g.action === 'builtin' ? g.id : `name:${norm(g.name)}`);
+/** A group the same across sheets: a standard group by its standard name (renamed or not), any other by its name. */
+const identOf = (g) => (g.action === 'builtin' ? `builtin:${norm(g.target)}` : `name:${norm(g.name)}`);
 
 /**
  * Where the other sheets of a file put their groups, when they leave no doubt →
@@ -282,10 +288,10 @@ export function placementHints(parsedSheets, exceptName = null) {
   return hints;
 }
 
-function natureOf(builtIn) {
+function natureOf(builtIns, builtIn) {
   let g = builtIn;
-  while (g.parentId) g = BUILT_IN_GROUPS.find((x) => x.id === g.parentId);
-  return g.nature;
+  while (g?.parentId) g = builtIns.find((x) => x.id === g.parentId);
+  return g?.nature;
 }
 
 /** Where a planned group may go: the chart's groups plus the plan's new ones, not itself or below it. */

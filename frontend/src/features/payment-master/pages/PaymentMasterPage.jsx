@@ -238,7 +238,7 @@ export function PaymentMasterPage() {
             <LedgerForm key={`ledger-${book}-${editingLedger?.id || 'new'}`} master={bookMaster} book={book} editing={editingLedger} onDone={done} onDelete={setConfirm} />
           )}
         </EntryPanel>
-        <ChartOfAccounts chart={chart} selectedId={editing?.id} onSelect={select} />
+        <ChartOfAccounts chart={chart} selectedId={editing ? `${editing.kind}-${editing.id}` : null} onSelect={select} />
       </Box>
 
       <TallyImportDialog open={importOpen} master={master} book={book} onClose={() => setImportOpen(false)} onImported={imported} />

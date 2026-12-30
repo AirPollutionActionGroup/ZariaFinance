@@ -23,7 +23,14 @@ describe('sample vouchers', () => {
     expect(new Set(list.map((v) => v.type))).toEqual(new Set(['receipt', 'payment', 'contra', 'journal']));
     expect(list.every((v) => v.sample && v.status === 'POSTED')).toBe(true);
     const receipts = list.filter((v) => v.type === 'receipt').sort((a, b) => a.date.localeCompare(b.date));
-    expect(receipts.map((v) => v.number)).toEqual(['RV/2026-27/0001', 'RV/2026-27/0002', 'RV/2026-27/0003', 'RV/2026-27/0004', 'RV/2026-27/0005']);
+    // Type, book (none for a cash account kept in both books), year, serial; each book's series runs 0001, 0002, … in date order.
+    expect(receipts.every((v) => /^RV(LC|FC)?2627-\d{4}$/.test(v.number))).toBe(true);
+    const series = {};
+    for (const v of receipts) {
+      const key = v.number.slice(0, v.number.indexOf('-'));
+      series[key] = (series[key] || 0) + 1;
+      expect(v.number).toBe(`${key}-${String(series[key]).padStart(4, '0')}`);
+    }
     expect(hasSampleVouchers(storage)).toBe(true);
   });
 

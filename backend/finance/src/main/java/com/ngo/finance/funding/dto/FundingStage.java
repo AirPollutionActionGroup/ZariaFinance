@@ -2,8 +2,8 @@ package com.ngo.finance.funding.dto;
 
 /**
  * Where a funding record is in its life. TERMS = fund profile only; TERMINATED =
- * the agreement was ended early (grant_status CANCELLED), whatever its approval;
- * the rest follow the agreement's approval state (grant_agreement.is_approved).
+ * the agreement was ended early (agreement_status CANCELLED), whatever its approval;
+ * the rest follow the agreement's approval state (donor_fund_profile.approval_status).
  */
 public enum FundingStage {
     TERMS("Terms only"),

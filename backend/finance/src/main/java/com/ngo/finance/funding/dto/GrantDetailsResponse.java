@@ -29,8 +29,6 @@ public class GrantDetailsResponse {
 
     private String fundClassCode;
 
-    private String agreementName;
-
     private LocalDate agreementDate;
 
     private LocalDate startDate;

@@ -51,7 +51,7 @@ import { FundingHistory } from '../components/FundingHistory.jsx';
 import { useAuth } from '../../../core/auth/index.js';
 import { LifecycleTracker } from '../components/LifecycleTracker.jsx';
 import { STAGE_BY_KEY, agreementActions, classLetter } from '../lib/fundingRecords.js';
-import { CLASS_NAME, MODULE_ID } from '../constants.js';
+import { CLASS_SHORT, MODULE_ID } from '../constants.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Days until a date (negative = past). Kept outside render. */
@@ -83,14 +83,14 @@ function FundingHeader({ profile, grant, stage, donor, onAction }) {
       icon={HandshakeOutlinedIcon}
       iconHint="Funding agreement"
       eyebrow={profile.profileCode}
-      title={grant?.agreementName || profile.purpose || profile.profileCode}
+      title={profile.purpose || profile.profileCode}
       status={
         <Stack direction="row" spacing={0.75}>
           <StatusChip label={stageInfo.label} tone={stageInfo.tone} />
           {code ? (
             <Tooltip title={FUND_CLASS_CODE_LABEL[code]} describeChild>
               <span>
-                <StatusChip label={`Class ${code} · ${CLASS_NAME[code]}`} tone={FUND_CLASS_CODE_TONE[code]} />
+                <StatusChip label={`Class ${code} · ${CLASS_SHORT[code]}`} tone={FUND_CLASS_CODE_TONE[code]} />
               </span>
             </Tooltip>
           ) : (
@@ -115,7 +115,7 @@ function FundingHeader({ profile, grant, stage, donor, onAction }) {
           : []),
         {
           icon: AccountBalanceWalletOutlinedIcon,
-          label: foreign ? `FC${rule?.currency ? ` · ${rule.currency}` : ''}` : 'LC',
+          label: foreign ? `Foreign contribution${rule?.currency ? ` · ${rule.currency}` : ''}` : 'Local contribution',
           hint: foreign ? 'Foreign contribution book' : 'Local contribution book',
         },
         { icon: AccountTreeOutlinedIcon, label: profile.programmeName || 'Any programme', hint: 'Programme' },
@@ -229,7 +229,7 @@ const ACTION_HINT = {
 };
 
 /** The money at a glance, in full rupees: committed, received, still to come, spent and what is left to spend. */
-function MoneyStats({ committed, received, spent, debitCount, rule, receivedByTranche, terminated = false }) {
+function MoneyStats({ committed, received, spent, debitCount, rule, receivedByTranche, terminated = false, onOpen }) {
   const total = Number(committed) || 0;
   const pctIn = total > 0 ? Math.round((received / total) * 100) : null;
   const open = (rule?.trancheCriteria || [])
@@ -245,7 +245,7 @@ function MoneyStats({ committed, received, spent, debitCount, rule, receivedByTr
       sx={{ mb: 2 }}
       stats={[
         { label: 'Committed', value: formatInrExact(total), note: fc ? `${fc} · signed agreement` : 'Signed agreement' },
-        { label: 'Received', value: formatInrExact(received), color: received > 0 ? 'success.main' : undefined, note: pctIn != null ? `${pctIn}% of committed` : null },
+        { label: 'Received', value: formatInrExact(received), color: received > 0 ? 'success.main' : undefined, note: pctIn != null ? `${pctIn}% of committed` : null, onClick: () => onOpen('transactions'), hint: 'See the receipts' },
         terminated
           ? {
               label: 'Written off',
@@ -256,9 +256,11 @@ function MoneyStats({ committed, received, spent, debitCount, rule, receivedByTr
           : {
               label: 'Still to receive',
               value: formatInrExact(toCome),
-              note: next?.expectedReleaseDate ? `Next ${formatDate(next.expectedReleaseDate)} · ${formatInrExact(next.amountCriteria)}` : toCome > 0 ? 'No date set' : 'All received',
+              onClick: () => onOpen('rules'),
+              hint: 'See the payment schedule',
+              note: next?.expectedReleaseDate ? `Next ${formatDate(next.expectedReleaseDate)} · ${formatInrExact((Number(next.amountCriteria) || 0) - (receivedByTranche[String(next.id)]?.amount || 0))}` : toCome > 0 ? 'No date set' : 'All received',
             },
-        { label: 'Spent', value: formatInrExact(spent), color: spent > 0 ? 'error.main' : undefined, note: debitCount === 1 ? '1 debit note' : `${debitCount} debit notes` },
+        { label: 'Spent', value: formatInrExact(spent), color: spent > 0 ? 'error.main' : undefined, note: debitCount === 1 ? '1 payment' : `${debitCount} payments`, onClick: () => onOpen('transactions'), hint: 'See the payments' },
         { label: 'Available', value: formatInrExact(available), color: available < 0 ? 'error.main' : undefined, note: 'Received − spent' },
       ]}
       footer={
@@ -393,6 +395,7 @@ export function FundingDetailPage() {
           rule={profile.disbursementRules?.[0]}
           receivedByTranche={money.receivedByTranche}
           terminated={stage === 'terminated'}
+          onOpen={setTab}
         />
       ) : (
         <NoAgreementCallout profileId={profile.id} />

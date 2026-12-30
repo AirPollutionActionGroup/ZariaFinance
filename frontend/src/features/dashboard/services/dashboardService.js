@@ -89,12 +89,12 @@ export function computeDashboardMetrics(allDonors, allGrants) {
  */
 export function grantsFromFunding(records) {
   return records
-    .filter((r) => r.grantId != null)
+    .filter((r) => r.hasAgreement)
     .map((r) => ({
-      id: r.grantId,
+      id: r.profileId,
       profileId: r.profileId,
       profileCode: r.profileCode,
-      agreementName: r.title,
+      title: r.title,
       donorId: r.donorId,
       donorName: r.donorName,
       totalGrantAmount: r.committed,

@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, MenuItem, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import AutoFixHighOutlinedIcon from '@mui/icons-material/AutoFixHighOutlined';
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
 import { SearchField } from '../../../shared/components/index.js';
 import { masterForBook } from '../../payment-master/lib/accountStore.js';
-import { ACCENT, plainButtonSx } from '../../payment-master/components/MasterParts.jsx';
+import { ACCENT, accentButtonSx, plainButtonSx } from '../../payment-master/components/MasterParts.jsx';
 import { ledgerKey } from '../lib/tallyJournalImport.js';
 import { formatINR } from '../lib/voucherStore.js';
 import { LedgerPicker } from './LedgerPicker.jsx';
@@ -123,20 +123,54 @@ export function SummaryCards({ cards, active, onPick }) {
  * (under a suggested group), or posted to a ledger that exists. The choices live on the page:
  * modeOf(name) → 'create' | 'existing'; groupFor(name) → groupId; ledgerFor(name) → ledger id;
  * onMode / onGroup / onMatch change them. usedBy: Map(ledgerKey → journals).
+ * Ledgers still needing a choice come first, most used first; several can be put under one group at once.
  */
 export function MissingLedgers({ names, usedBy, master, book, suggestions, modeOf, groupFor, ledgerFor, onMode, onGroup, onMatch, ledgerFilter, noun = 'journal' }) {
   const groups = useMemo(() => [...masterForBook(master, book).groups].sort((a, b) => a.name.localeCompare(b.name)), [master, book]);
   const [search, setSearch] = useState('');
-  const [all, setAll] = useState(false);
+  const [view, setView] = useState('open');
+  const [limit, setLimit] = useState(PAGE);
+  const [picked, setPicked] = useState(() => new Set());
+  const [bulkGroup, setBulkGroup] = useState('');
 
+  const isDone = (n) => (modeOf(n) === 'create' ? Boolean(groupFor(n)) : Boolean(ledgerFor(n)));
+  const used = (n) => usedBy.get(ledgerKey(n)) || 0;
   const toCreate = names.filter((n) => modeOf(n) === 'create' && groupFor(n));
-  const open = names.filter((n) => (modeOf(n) === 'create' ? !groupFor(n) : !ledgerFor(n)));
+  const open = names.filter((n) => !isDone(n));
   const matched = names.filter((n) => modeOf(n) === 'existing' && ledgerFor(n));
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
   const plan = Object.entries(toCreate.reduce((t, n) => ({ ...t, [groupFor(n)]: (t[groupFor(n)] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+  const views = [
+    ['open', 'Needs a choice', open],
+    ['create', 'Will be created', toCreate],
+    ['existing', 'Posted to existing', matched],
+    ['all', 'All', names],
+  ];
+  // With everything placed, "Needs a choice" is empty: show all instead.
+  const current = view === 'open' && !open.length ? 'all' : view;
   const q = search.trim().toLowerCase();
-  const filtered = names.filter((n) => !q || n.toLowerCase().includes(q) || (groupName.get(groupFor(n)) || '').toLowerCase().includes(q));
-  const shown = all || q ? filtered : filtered.slice(0, 8);
+  const filtered = views
+    .find(([k]) => k === current)[2]
+    .filter((n) => !q || n.toLowerCase().includes(q) || (groupName.get(groupFor(n)) || '').toLowerCase().includes(q))
+    .sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || used(b) - used(a) || a.localeCompare(b));
+  const shown = filtered.slice(0, limit);
+  const pickedShown = shown.filter((n) => picked.has(n));
+  const allPicked = shown.length > 0 && pickedShown.length === shown.length;
+  const togglePick = (n) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      if (next.has(n)) next.delete(n);
+      else next.add(n);
+      return next;
+    });
+  const applyGroup = () => {
+    [...picked].forEach((n) => {
+      onMode(n, 'create');
+      onGroup(n, bulkGroup);
+    });
+    setPicked(new Set());
+  };
+  const placed = names.length - open.length;
 
   if (!names.length) {
     return (
@@ -148,32 +182,35 @@ export function MissingLedgers({ names, usedBy, master, book, suggestions, modeO
 
   return (
     <Box>
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ alignItems: { md: 'center' }, mb: 1.25 }}>
-        <Box sx={{ flex: 1 }}>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ alignItems: { md: 'flex-end' }, mb: 1.25 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
             {plural(names.length, 'Tally ledger')} {names.length === 1 ? 'is' : 'are'} not in the {book} chart
           </Typography>
           <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>
-            New ledgers are made in the {book} chart, under the group shown (suggested from the name), only when you import — and only those the imported {noun}s use. Or post one to a ledger you already have.{' '}
-            {matched.length ? `${matched.length} posted to existing ledgers. ` : ''}
-            {open.length ? (
-              <Box component="span" sx={{ color: 'warning.dark', fontWeight: 600 }}>
-                {open.length} still need a choice.
-              </Box>
-            ) : null}
+            Put each under a group — it is created in the {book} chart when you import — or post it to a ledger you already have.
           </Typography>
         </Box>
-        {toCreate.length ? (
-          <Chip
-            icon={<AutoFixHighOutlinedIcon />}
-            label={`${plural(toCreate.length, 'ledger')} will be created when you import`}
-            sx={{ bgcolor: alpha(ACCENT, 0.1), color: ACCENT, fontWeight: 600, '& .MuiChip-icon': { color: ACCENT } }}
+        <Box sx={{ width: { xs: '100%', md: 260 } }} role="status" aria-label="Ledgers placed">
+          <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.5 }}>
+            <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: open.length ? 'text.primary' : 'success.main' }}>
+              {open.length ? `${placed} of ${names.length} placed` : 'All placed'}
+            </Typography>
+            {open.length ? <Typography sx={{ fontSize: 12.5, color: 'warning.dark', fontWeight: 600 }}>{open.length} to go</Typography> : null}
+          </Stack>
+          <LinearProgress
+            variant="determinate"
+            value={(placed / names.length) * 100}
+            color={open.length ? 'warning' : 'success'}
+            sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover' }}
           />
-        ) : null}
+        </Box>
       </Stack>
 
       {plan.length ? (
-        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1, mb: 1.5 }}>
+        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.75, mb: 1.25, alignItems: 'center' }}>
+          <AutoFixHighOutlinedIcon sx={{ fontSize: 16, color: ACCENT }} />
+          <Typography sx={{ fontSize: 12.5, color: ACCENT, fontWeight: 600, mr: 0.5 }}>Created at import:</Typography>
           {plan.map(([gid, n]) => (
             <Chip key={gid} size="small" label={`${n} → ${groupName.get(gid) || 'group'}`} sx={{ bgcolor: alpha(ACCENT, 0.08), color: ACCENT, fontWeight: 600 }} />
           ))}
@@ -181,40 +218,96 @@ export function MissingLedgers({ names, usedBy, master, book, suggestions, modeO
       ) : null}
 
       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, py: 1, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
-          <Box sx={{ width: { xs: '100%', sm: 300 } }}>
+        {/* Views, search and the bulk action */}
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, px: 1.5, py: 1, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
+          {views
+            .filter(([k, , list]) => k === 'all' || k === current || list.length)
+            .map(([k, label, list]) => (
+              <Chip
+                key={k}
+                size="small"
+                label={`${label} · ${list.length}`}
+                onClick={() => {
+                  setView(k);
+                  setLimit(PAGE);
+                }}
+                variant={current === k ? 'filled' : 'outlined'}
+                color={k === 'open' && list.length ? 'warning' : 'default'}
+                sx={{ fontWeight: current === k ? 600 : 400 }}
+              />
+            ))}
+          <Box sx={{ flex: 1 }} />
+          <Box sx={{ width: { xs: '100%', sm: 260 } }}>
             <SearchField value={search} onChange={setSearch} placeholder="Search ledger or group" delayMs={150} />
           </Box>
-          <Box sx={{ flex: 1 }} />
-          <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>
-            Showing {shown.length} of {filtered.length}
-          </Typography>
         </Box>
+        {picked.size ? (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.25, px: 1.5, py: 1, bgcolor: alpha(ACCENT, 0.06), borderBottom: 1, borderColor: 'divider' }}>
+            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{plural(picked.size, 'ledger')} selected</Typography>
+            <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>Create under</Typography>
+            <TextField select size="small" value={bulkGroup} onChange={(e) => setBulkGroup(e.target.value)} sx={{ minWidth: 220 }} slotProps={{ htmlInput: { 'aria-label': 'Group for the selected ledgers' } }}>
+              {groups.map((g) => (
+                <MenuItem key={g.id} value={g.id}>
+                  {g.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Button size="small" variant="contained" disabled={!bulkGroup} onClick={applyGroup} sx={accentButtonSx}>
+              Apply
+            </Button>
+            <Button size="small" onClick={() => setPicked(new Set())} sx={plainButtonSx}>
+              Clear
+            </Button>
+          </Box>
+        ) : null}
+
+        {shown.length ? (
+          <Box sx={{ display: { xs: 'none', md: 'grid' }, gridTemplateColumns: ROW_COLUMNS, gap: 1.5, alignItems: 'center', px: 1.5, py: 0.5, borderBottom: 1, borderColor: 'divider' }}>
+            <Checkbox
+              size="small"
+              checked={allPicked}
+              indeterminate={!allPicked && pickedShown.length > 0}
+              onChange={(e) => setPicked((p) => new Set(e.target.checked ? [...p, ...shown] : [...p].filter((n) => !shown.includes(n))))}
+              slotProps={{ input: { 'aria-label': 'Select every ledger shown' } }}
+              sx={{ p: 0.5 }}
+            />
+            {['Tally ledger', 'What to do', 'Where it goes'].map((h) => (
+              <Typography key={h} sx={HEAD_SX}>
+                {h}
+              </Typography>
+            ))}
+          </Box>
+        ) : null}
         {shown.map((n, i) => {
           const m = modeOf(n);
           const sug = suggestions.get(n);
-          const done = m === 'create' ? Boolean(groupFor(n)) : Boolean(ledgerFor(n));
+          const done = isDone(n);
           return (
             <Box
               key={n}
               sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.3fr) 210px minmax(0, 1.5fr)' },
+                gridTemplateColumns: { xs: '32px 1fr', md: ROW_COLUMNS },
                 gap: 1.5,
                 alignItems: 'center',
                 px: 1.5,
-                py: 1,
+                py: 0.75,
                 borderTop: i ? 1 : 0,
                 borderColor: 'divider',
+                bgcolor: picked.has(n) ? alpha(ACCENT, 0.04) : undefined,
               }}
             >
+              <Checkbox size="small" checked={picked.has(n)} onChange={() => togglePick(n)} slotProps={{ input: { 'aria-label': `Select ${n}` } }} sx={{ p: 0.5 }} />
               <Box sx={{ minWidth: 0 }}>
-                <Typography noWrap title={n} sx={{ fontSize: 13.5, fontWeight: 500 }}>
-                  {n}
-                </Typography>
-                <Typography sx={{ fontSize: 11.5, color: done ? 'text.secondary' : 'warning.dark' }}>
-                  Used in {plural(usedBy.get(ledgerKey(n)) || 0, noun)}
-                  {!done ? ' · choose where it goes' : ''}
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+                  {done ? <CheckCircleOutlineIcon sx={{ fontSize: 15, color: 'success.main' }} aria-label="Placed" /> : <Box aria-hidden sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'warning.main', flexShrink: 0, mx: '4px' }} />}
+                  <Typography noWrap title={n} sx={{ fontSize: 13.5, fontWeight: 500 }}>
+                    {n}
+                  </Typography>
+                </Stack>
+                <Typography noWrap sx={{ fontSize: 11.5, color: 'text.secondary', pl: '22px' }}>
+                  {plural(used(n), noun)}
+                  {m === 'create' && sug && groupFor(n) === sug.groupId ? ` · suggested: ${sug.why}` : ''}
                 </Typography>
               </Box>
               <ToggleButtonGroup
@@ -223,43 +316,60 @@ export function MissingLedgers({ names, usedBy, master, book, suggestions, modeO
                 value={m}
                 onChange={(_, v) => v && onMode(n, v)}
                 aria-label={`What to do with ${n}`}
-                sx={{ '& .MuiToggleButton-root': { textTransform: 'none', fontSize: 12.5, py: 0.4, px: 1.25 } }}
+                sx={{ gridColumn: { xs: '2', md: 'auto' }, '& .MuiToggleButton-root': { textTransform: 'none', fontSize: 12.5, py: 0.35, px: 1.25, whiteSpace: 'nowrap' } }}
               >
-                <ToggleButton value="create">Create at import</ToggleButton>
+                <ToggleButton value="create">Create new</ToggleButton>
                 <ToggleButton value="existing">Use existing</ToggleButton>
               </ToggleButtonGroup>
-              {m === 'create' ? (
-                <TextField
-                  select
-                  size="small"
-                  label="Create under group"
-                  value={groupFor(n)}
-                  onChange={(e) => onGroup(n, e.target.value)}
-                  helperText={sug && groupFor(n) === sug.groupId ? `Suggested: ${sug.why}` : ' '}
-                  slotProps={{ formHelperText: { sx: { mx: 0, mt: 0.25, fontSize: 11 } } }}
-                >
-                  {groups.map((g) => (
-                    <MenuItem key={g.id} value={g.id}>
-                      {g.name}
+              <Box sx={{ gridColumn: { xs: '2', md: 'auto' }, minWidth: 0 }}>
+                {m === 'create' ? (
+                  <TextField
+                    select
+                    fullWidth
+                    size="small"
+                    value={groupFor(n)}
+                    onChange={(e) => onGroup(n, e.target.value)}
+                    slotProps={{ htmlInput: { 'aria-label': `Group for ${n}` }, select: { displayEmpty: true } }}
+                    sx={{ '& .MuiSelect-select': { color: groupFor(n) ? 'text.primary' : 'text.secondary' } }}
+                  >
+                    <MenuItem value="" disabled>
+                      Choose a group…
                     </MenuItem>
-                  ))}
-                </TextField>
-              ) : (
-                <LedgerPicker id={`tally-ledger-${i}`} master={master} value={ledgerFor(n)} onChange={(id) => onMatch(n, id)} filter={ledgerFilter} placeholder="Pick the ledger to post to" />
-              )}
+                    {groups.map((g) => (
+                      <MenuItem key={g.id} value={g.id}>
+                        {g.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                ) : (
+                  <LedgerPicker id={`tally-ledger-${i}`} master={master} value={ledgerFor(n)} onChange={(id) => onMatch(n, id)} filter={ledgerFilter} placeholder="Pick the ledger to post to" />
+                )}
+              </Box>
             </Box>
           );
         })}
         {!shown.length ? <Typography sx={{ p: 2, fontSize: 13, color: 'text.secondary', textAlign: 'center' }}>No ledger matches.</Typography> : null}
       </Box>
-      {!q && filtered.length > 8 ? (
-        <Button size="small" onClick={() => setAll((s) => !s)} sx={{ ...plainButtonSx, mt: 1 }}>
-          {all ? 'Show fewer' : `Show all ${filtered.length}`}
-        </Button>
+      {filtered.length > shown.length ? (
+        <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
+          <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>
+            Showing {shown.length} of {filtered.length}
+          </Typography>
+          <Button size="small" onClick={() => setLimit((l) => l + PAGE)} sx={plainButtonSx}>
+            Show {Math.min(PAGE, filtered.length - shown.length)} more
+          </Button>
+          <Button size="small" onClick={() => setLimit(Infinity)} sx={plainButtonSx}>
+            Show all
+          </Button>
+        </Stack>
       ) : null}
     </Box>
   );
 }
+
+const PAGE = 10;
+const ROW_COLUMNS = '32px minmax(0, 1.3fr) auto minmax(0, 1.4fr)';
+const HEAD_SX = { fontSize: 11.5, fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5 };
 
 /**
  * The donor and fund profile for each Tally cost centre, and whether journals booked to several
@@ -276,7 +386,7 @@ export function CostCentres({ book, centres, donors, donorsLoading, choiceOf, fu
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ alignItems: { md: 'center' }, mb: 0.5 }}>
         <Typography sx={{ fontSize: 14, fontWeight: 600, flex: 1 }}>Cost centre → donor and fund profile</Typography>
         {missing.length ? (
-          <Chip size="small" color="warning" variant="outlined" label={`${missing.length} without a donor`} />
+          <Chip size="small" variant="outlined" label={`${missing.length} of ${centres.length} without a donor`} />
         ) : (
           <Chip size="small" color="success" variant="outlined" icon={<CheckCircleOutlineIcon />} label="Every cost centre has a donor" />
         )}
@@ -347,8 +457,7 @@ export function CostCentres({ book, centres, donors, donorsLoading, choiceOf, fu
                 label={`${c.name} donor`}
                 value={got ? got.donorId : ''}
                 onChange={(e) => onPick(c.name, { donorId: e.target.value, fundId: '' })}
-                error={!got}
-                helperText={!got ? (donorsLoading ? 'Loading donors…' : donors.length ? 'No donor chosen' : `No donors in the ${book} book`) : ' '}
+                helperText={!got ? (donorsLoading ? 'Loading donors…' : donors.length ? `Optional — ${noun}s come in with no donor` : `No donors in the ${book} book`) : ' '}
                 slotProps={{ formHelperText: { sx: { mx: 0, mt: 0.25, fontSize: 11 } } }}
               >
                 <MenuItem value="">

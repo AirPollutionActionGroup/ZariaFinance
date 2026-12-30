@@ -106,8 +106,11 @@ export function matchesSearch(record, term) {
     .some((value) => value && String(value).toLowerCase().includes(needle));
 }
 
-/** FP-2026-014 → sortable number, newest highest. */
+/**
+ * FPFC-2627-014 / FPLC-2627-014 → sortable number, newest highest. Foreign and
+ * local share one counter per financial year, so year then number is creation order.
+ */
 export function codeSortValue(record) {
-  const fp = /^FP-(\d{4})-(\d+)$/.exec(record.profileCode || '');
-  return fp ? Number(fp[1]) * 1_000_000 + Number(fp[2]) : null;
+  const fp = /^FP[FL]C-(\d{4})-(\d+)$/.exec(record.profileCode || '');
+  return fp ? Number(fp[1].slice(0, 2)) * 1_000_000 + Number(fp[2]) : null;
 }

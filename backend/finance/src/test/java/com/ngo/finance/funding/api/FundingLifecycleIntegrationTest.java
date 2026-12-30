@@ -142,7 +142,6 @@ public class FundingLifecycleIntegrationTest {
     private CreateGrantRequest.CreateGrantRequestBuilder grantRequestBuilder(String code, Long fundProfileId) {
         return CreateGrantRequest.builder()
                 .fundProfileId(fundProfileId)
-                .agreementName("Test Grant Agreement " + code)
                 .agreementDate(LocalDate.of(2026, 1, 1))
                 .startDate(LocalDate.of(2026, 1, 2))
                 .endDate(LocalDate.of(2026, 12, 31))
@@ -182,8 +181,7 @@ public class FundingLifecycleIntegrationTest {
 
         mockMvc.perform(get("/api/v1/funding/{id}", pid))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.agreement.id").value(id))
-                .andExpect(jsonPath("$.agreement.agreementName").value("Test Grant Agreement GR-TEST-C2"));
+                .andExpect(jsonPath("$.agreement.id").value(id));
     }
 
     @Test
@@ -207,8 +205,9 @@ public class FundingLifecycleIntegrationTest {
 
         mockMvc.perform(get("/api/v1/funding").param("donorId", profile.getDonor().getId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("GR-TEST-C4")))
-                .andExpect(jsonPath("$[0].title").value("Test Grant Agreement GR-TEST-C4"))
+                .andExpect(jsonPath("$[0].profileCode").value("FP-TEST-C4"))
+                .andExpect(jsonPath("$[0].hasAgreement").value(true))
+                .andExpect(jsonPath("$[0].title").value("Test profile"))
                 .andExpect(jsonPath("$[0].agreementStatus").value("ACTIVE"))
                 .andExpect(jsonPath("$[0].active").value(true));
     }

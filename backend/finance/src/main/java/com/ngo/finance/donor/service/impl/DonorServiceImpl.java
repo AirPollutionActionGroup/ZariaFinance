@@ -13,6 +13,8 @@ import com.ngo.finance.donor.mapper.DonorMapper;
 import com.ngo.finance.geography.repository.CityRepository;
 import com.ngo.finance.donor.repository.DonorContactRepository;
 import com.ngo.finance.donor.repository.DonorRepository;
+import com.ngo.finance.funding.repository.DonorFundProfileRepository;
+import com.ngo.finance.funding.service.ProfileCodes;
 import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.donor.service.DonorService;
 import com.ngo.finance.masters.documenttype.service.DocumentTypeService;
@@ -46,6 +48,9 @@ public class DonorServiceImpl implements DonorService {
 
     @Autowired
     private DonorRepository donorRepository;
+
+    @Autowired
+    private DonorFundProfileRepository fundProfileRepository;
 
     @Autowired
     private DonorContactRepository donorContactRepository;
@@ -227,6 +232,17 @@ public class DonorServiceImpl implements DonorService {
                 ? request.getFundSourceDomicile()
                 : donor.getFundSourceDomicile();
         boolean domicileChanged = effectiveDomicileForDocument != donor.getFundSourceDomicile();
+
+        // Funding codes say foreign (FPFC) or local (FPLC) and never change, so once the
+        // donor has funding its foreign / local status is fixed.
+        boolean foreignAfter = ProfileCodes.isForeign(
+                request.getFcraApplicable() != null ? request.getFcraApplicable() : donor.getFcraApplicable(),
+                effectiveDomicileForDocument);
+        if (foreignAfter != ProfileCodes.isForeign(donor) && fundProfileRepository.existsByDonorId(id)) {
+            throw new ValidationException("Validation failed for one or more fields",
+                    new HashMap<>(Map.of("fundSourceDomicile",
+                            "This donor already has funding records, so foreign / local can't be changed")));
+        }
 
         donorMapper.updateEntity(CreateDonorRequest.builder()
                 .donorCode(donor.getDonorCode())

@@ -1,8 +1,10 @@
 /**
- * Receipt, Payment, Contra and Journal vouchers kept in this browser (there is no
- * voucher API on the server yet). Pure functions over a Storage-like object
- * ({ getItem, setItem }) so they can be tested without a browser; voucherApi
- * wraps them for the app. Ledgers come from the Payment Master.
+ * Receipt, Payment, Contra and Journal vouchers: their shape and rules. The server
+ * keeps the vouchers (voucherApi.js) and checks the same rules (VoucherRules.java).
+ * These pure functions over a Storage-like object ({ getItem, setItem }) give the
+ * screens balances and what is open to pay, work out sample vouchers on a copy, read
+ * a browser's old store for its one-time upload, and back the test stand-in.
+ * Ledgers come from the Payment Master.
  *
  * Stored voucher: { id, type, number, date, accountId, mode, reference, narration,
  *   lines: [{ ledgerId, side: 'Dr' | 'Cr', amount, note }], status, createdBy, createdAt, … }
@@ -16,7 +18,7 @@
  * A payment line paid directly (no against) may carry its own cost centre:
  *   funding: { donorId, donorName, fundId, fundLabel } — a line against a journal takes the journal's.
  */
-import { isCashOrBankLedger, ValidationError } from '../../payment-master/lib/accountStore.js';
+import { BUILT_IN, isCashOrBankLedger, isUnderBuiltIn, ValidationError } from '../../payment-master/lib/accountStore.js';
 import { MODES_NEEDING_REFERENCE, PAYMENT_MODES, tallyTypeOf, VOUCHER_TYPES } from './voucherTypes.js';
 import { BOOKS } from '../../donor-management/lib/donorBook.js';
 
@@ -98,9 +100,18 @@ export function financialYear(date) {
   return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
 }
 
-/** Next number for the type in the date's financial year: RV/2026-27/0001, … */
-export function nextNumber(vouchers, type, date) {
-  const prefix = `${VOUCHER_TYPES[type].prefix}/${financialYear(date)}/`;
+/** The financial year as four digits: '2026-05-10' → '2627'. */
+export function financialYearCode(date) {
+  const fy = financialYear(date);
+  return fy.slice(2, 4) + fy.slice(5, 7);
+}
+
+/**
+ * Next number for the type in the book and the date's financial year: PVFC2627-0001, … (type, book, year, serial).
+ * Without a book (a cash account kept in both books) the book is left out: RV2627-0001.
+ */
+export function nextNumber(vouchers, type, date, book = null) {
+  const prefix = `${VOUCHER_TYPES[type].prefix}${book === 'LC' || book === 'FC' ? book : ''}${financialYearCode(date)}-`;
   const last = vouchers.filter((v) => v.type === type && String(v.number).startsWith(prefix)).reduce((max, v) => Math.max(max, Number(String(v.number).slice(prefix.length)) || 0), 0);
   return `${prefix}${String(last + 1).padStart(4, '0')}`;
 }
@@ -313,20 +324,12 @@ function toFunding(form, withDisbursement) {
 }
 
 /** True when groupId is target or sits somewhere under it. */
-function lineIncludes(master, groupId, target) {
-  let g = master.groups.find((x) => x.id === groupId);
-  const seen = new Set();
-  while (g && !seen.has(g.id)) {
-    if (g.id === target) return true;
-    seen.add(g.id);
-    g = g.parentId ? master.groups.find((x) => x.id === g.parentId) : null;
-  }
-  return false;
-}
+/** True when groupId is the built-in group called name (found by name: ids are the server's), or sits under it. */
+const lineIncludes = (master, groupId, name) => isUnderBuiltIn(master.groups, groupId, name);
 
 /** True when the ledger sits under Cash-in-Hand (so the mode must be Cash). */
 export function isCashAccount(master, ledgerId) {
-  return lineIncludes(master, master.ledgers.find((l) => l.id === ledgerId)?.groupId, 'g-cash-in-hand');
+  return lineIncludes(master, master.ledgers.find((l) => l.id === ledgerId)?.groupId, BUILT_IN.CASH_IN_HAND);
 }
 
 // ── Shape ───────────────────────────────────────────────────────────────────
@@ -398,7 +401,7 @@ export function journalEntries(v) {
 
 /** A ledger that holds money owed: anything under Current Liabilities (payables, TDS, PF, provisions…). */
 export function isPayableLedger(master, ledgerId) {
-  return lineIncludes(master, master.ledgers.find((l) => l.id === ledgerId)?.groupId, 'g-current-liabilities');
+  return lineIncludes(master, master.ledgers.find((l) => l.id === ledgerId)?.groupId, BUILT_IN.CURRENT_LIABILITIES);
 }
 
 /** Amount paid against each journal line by posted payments → Map('voucherId:lineId' → amount). */
@@ -492,6 +495,59 @@ export function voucherTotal(v) {
   return round2(v.lines.filter((l) => v.type !== 'journal' || l.side === 'Dr').reduce((sum, l) => sum + l.amount, 0));
 }
 
+/**
+ * What has come in on a fund: the posted receipts that name it, as { amount, count }.
+ * Cancelled receipts don't count; exceptId (the receipt being edited) is left out.
+ */
+export function fundReceived(vouchers, fundId, exceptId = null) {
+  if (fundId == null || fundId === '') return { amount: 0, count: 0 };
+  const key = String(fundId);
+  const list = vouchers.filter(
+    (v) => v.type === 'receipt' && v.status === VOUCHER_STATUS.POSTED && v.id !== exceptId && v.funding?.fundId != null && String(v.funding.fundId) === key,
+  );
+  return { amount: round2(list.reduce((sum, v) => sum + voucherTotal(v), 0)), count: list.length };
+}
+
+/**
+ * A fund's money in and out, from posted vouchers, as the Funding page's transaction rows:
+ *  - in (CREDIT): each receipt that names the fund;
+ *  - out (DEBIT): each payment, for its lines whose cost centre is the fund (its own, or the
+ *    journal's it pays). Journals are not counted: the payment that settles one is the money out.
+ * ledgerNames (Map id → name) names a payment's payees; row = { key, id (number), type, date,
+ * amount, partyName, purpose, paymentModeLabel, reference, href }.
+ */
+export function fundTransactions(vouchers, fundId, ledgerNames = new Map()) {
+  if (fundId == null || fundId === '') return [];
+  const key = String(fundId);
+  const isFund = (f) => f?.fundId != null && String(f.fundId) === key;
+  const row = (v, type, amount, partyName, purpose) => ({
+    key: v.id,
+    id: v.number,
+    type,
+    date: v.date,
+    amount,
+    partyName,
+    purpose: purpose || '',
+    paymentModeLabel: v.mode || '',
+    reference: v.reference || '',
+    href: `${VOUCHER_TYPES[v.type].path}/${v.id}`,
+  });
+  return vouchers
+    .filter((v) => v.status === VOUCHER_STATUS.POSTED)
+    .flatMap((v) => {
+      if (v.type === 'receipt' && isFund(v.funding)) {
+        return [row(v, 'CREDIT', voucherTotal(v), v.funding.donorName || 'Donor', v.narration)];
+      }
+      if (v.type === 'payment') {
+        const lines = v.lines.filter((l) => isFund(lineFunding(l)));
+        if (!lines.length) return [];
+        const payees = [...new Set(lines.map((l) => ledgerNames.get(l.ledgerId) || 'Deleted ledger'))];
+        return [row(v, 'DEBIT', round2(lines.reduce((s, l) => s + l.amount, 0)), payees.join(', '), v.narration)];
+      }
+      return [];
+    });
+}
+
 /** Double-entry view: every Dr and Cr, the cash / bank side included. */
 export function postings(v) {
   if (v.type === 'journal') return v.lines;
@@ -520,7 +576,7 @@ export function createVoucher(storage, type, form, master, { actor = null, now =
   const saved = {
     id: newId(),
     type,
-    number: nextNumber(vouchers, type, form.date),
+    number: nextNumber(vouchers, type, form.date, voucherBook(type, form, master)),
     ...toStored(type, form),
     status: VOUCHER_STATUS.POSTED,
     createdBy: actor,

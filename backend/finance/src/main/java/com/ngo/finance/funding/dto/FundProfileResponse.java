@@ -21,7 +21,7 @@ import lombok.NoArgsConstructor;
 public class FundProfileResponse {
 
     private Long id;
-    /** System-generated FP-{year}-{nnn}. */
+    /** System-generated FPFC-2627-001 / FPLC-2627-002 (see ProfileCodes). */
     private String profileCode;
     private Long donorId;
     private String donorName;
@@ -139,7 +139,7 @@ public class FundProfileResponse {
     @AllArgsConstructor
     public static class TrancheCriterionItem {
         private Long id;
-        /** Permanent code, e.g. FP-2026-001-T2. */
+        /** Permanent code, e.g. FPLC-2627-001-T2. */
         private String trancheCode;
         private BigDecimal amountCriteria;
         /** FC book only: this tranche in the commitment's foreign currency. */

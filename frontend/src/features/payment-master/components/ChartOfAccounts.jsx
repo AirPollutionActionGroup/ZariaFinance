@@ -81,7 +81,8 @@ function NatureBox({ section, rows, selectedId, onSelect }) {
         }}
       >
         {rows.length ? (
-          rows.map((row) => <ChartRow key={row.id} row={row} selected={row.id === selectedId} onSelect={onSelect} />)
+          // Groups and ledgers are numbered apart, so a row is known by its kind and id.
+          rows.map((row) => <ChartRow key={`${row.kind}-${row.id}`} row={row} selected={`${row.kind}-${row.id}` === selectedId} onSelect={onSelect} />)
         ) : (
           <Typography variant="caption" color="text.disabled" sx={{ display: 'block', px: 1, py: 0.75 }}>
             No match
@@ -106,7 +107,7 @@ function filterRows(rows, query) {
   return rows.filter((r) => keep.has(r.id));
 }
 
-/** chart: buildChart(master). Clicking a user-created row calls onSelect(row) to edit it. */
+/** chart: buildChart(master); selectedId: 'group-12' / 'ledger-12'. Clicking a user-created row calls onSelect(row) to edit it. */
 export function ChartOfAccounts({ chart, selectedId, onSelect }) {
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => chart.map((section) => ({ section, rows: filterRows(section.rows, query) })), [chart, query]);

@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../../lib/query/queryKeys.js';
 import { useInflowBudgetLines } from '../../inflow-budget/hooks/useInflowBudget.js';
+import { usePaymentMaster } from '../../payment-master/hooks/usePaymentMaster.js';
+import { useVouchers } from '../../vouchers/hooks/useVouchers.js';
+import { fundTransactions } from '../../vouchers/lib/voucherStore.js';
 import { fundingService } from '../services/fundingService.js';
 
 /** Every funding record (fund profile + its agreement), joined and staged by the server. */
@@ -87,13 +90,24 @@ export function useFundingMoney(grant, profile) {
     trancheLines.map((line) => [String(line.id), { amount: Number(line.actualAmount) || 0, date: line.actualDate || null }]),
   );
 
+  // Money in / out: the posted receipts naming this fund and the payments charged to it.
+  const vouchersQuery = useVouchers();
+  const masterQuery = usePaymentMaster();
+  const ledgerNames = new Map((masterQuery.data?.ledgers || []).map((l) => [l.id, l.name]));
+  const transactions = fundTransactions(vouchersQuery.data || [], profile?.id, ledgerNames);
+  const spent = transactions.filter((t) => t.type === 'DEBIT').reduce((sum, t) => sum + t.amount, 0);
+  const failed = [inflowLinesQuery, vouchersQuery].find((q) => q.isError);
+
   return {
-    transactions: [],
+    transactions,
     received,
     receivedByTranche,
-    spent: 0,
-    isLoading: inflowLinesQuery.isPending,
-    error: inflowLinesQuery.isError ? inflowLinesQuery.error : null,
-    retry: () => inflowLinesQuery.refetch(),
+    spent,
+    isLoading: inflowLinesQuery.isPending || vouchersQuery.isPending,
+    error: failed ? failed.error : null,
+    retry: () => {
+      inflowLinesQuery.refetch();
+      vouchersQuery.refetch();
+    },
   };
 }

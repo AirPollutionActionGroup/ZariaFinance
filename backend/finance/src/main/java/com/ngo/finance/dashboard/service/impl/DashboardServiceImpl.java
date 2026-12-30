@@ -2,10 +2,10 @@ package com.ngo.finance.dashboard.service.impl;
 
 import com.ngo.finance.dashboard.dto.DashboardSummaryResponse;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.funding.entity.GrantAgreement;
-import com.ngo.finance.funding.enums.GrantStatus;
+import com.ngo.finance.funding.entity.Agreement;
+import com.ngo.finance.funding.entity.DonorFundProfile;
 import com.ngo.finance.donor.repository.DonorRepository;
-import com.ngo.finance.funding.repository.GrantRepository;
+import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.dashboard.service.DashboardService;
 import java.math.BigDecimal;
 import java.util.HashMap;
@@ -28,12 +28,12 @@ public class DashboardServiceImpl implements DashboardService {
     private DonorRepository donorRepository;
 
     @Autowired
-    private GrantRepository grantRepository;
+    private DonorFundProfileRepository profileRepository;
 
     @Override
     public DashboardSummaryResponse getSummary() {
         List<DonorMaster> donors = donorRepository.findAll();
-        List<GrantAgreement> grants = grantRepository.findAll();
+        List<DonorFundProfile> grants = profileRepository.findAllWithAgreement();
 
         long activeDonors = donors.stream().filter(d -> !isInactive(d)).count();
 
@@ -55,8 +55,8 @@ public class DashboardServiceImpl implements DashboardService {
         long blockedGrantCount = 0;
         long cancelledGrantCount = 0;
 
-        for (GrantAgreement grant : grants) {
-            BigDecimal amount = nz(grant.getTotalGrantAmount());
+        for (DonorFundProfile grant : grants) {
+            BigDecimal amount = nz(grant.committedAmount());
 
             if (isInactive(grant.getDonor())) {
                 blocked = blocked.add(amount);
@@ -67,7 +67,7 @@ public class DashboardServiceImpl implements DashboardService {
             BigDecimal got = receivedByGrant.getOrDefault(String.valueOf(grant.getId()), BigDecimal.ZERO);
             BigDecimal outstanding = amount.subtract(got).max(BigDecimal.ZERO);
             received = received.add(got);
-            if (grant.getGrantStatus() == GrantStatus.CANCELLED) {
+            if (grant.getAgreement().isTerminated()) {
                 writeOff = writeOff.add(outstanding);
                 cancelledGrantCount++;
             } else {
@@ -79,9 +79,9 @@ public class DashboardServiceImpl implements DashboardService {
         // Active count excludes blocked grants (active status but on an inactive
         // donor) so active / closed / blocked stay mutually exclusive.
         long activeGrants = grants.stream()
-                .filter(g -> Boolean.TRUE.equals(g.getIsActive()) && !isInactive(g.getDonor()))
+                .filter(g -> g.getAgreement().isActive() && !isInactive(g.getDonor()))
                 .count();
-        long closedGrants = grants.stream().filter(g -> Boolean.FALSE.equals(g.getIsActive())).count();
+        long closedGrants = grants.stream().filter(g -> !g.getAgreement().isActive()).count();
 
         return DashboardSummaryResponse.builder()
                 .donorCount(donors.size())

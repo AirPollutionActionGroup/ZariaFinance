@@ -83,7 +83,12 @@ public class SecurityConfig {
                                                 "/api/v1/employee-allocations",
                                                 "/api/v1/employee-allocations/**",
                                                 "/api/v1/inflow-budget",
-                                                "/api/v1/inflow-budget/**"))
+                                                "/api/v1/inflow-budget/**",
+                                                "/api/v1/payment-master",
+                                                "/api/v1/payment-master/**",
+                                                "/api/v1/vouchers",
+                                                "/api/v1/vouchers/**",
+                                                "/api/v1/tally-import/**"))
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                                                 .requestMatchers(
@@ -143,6 +148,11 @@ public class SecurityConfig {
                                                                 "/api/v1/employee-allocations/**",
                                                                 "/api/v1/inflow-budget",
                                                                 "/api/v1/inflow-budget/**",
+                                                                "/api/v1/payment-master",
+                                                                "/api/v1/payment-master/**",
+                                                                "/api/v1/vouchers",
+                                                                "/api/v1/vouchers/**",
+                                                                "/api/v1/tally-import/**",
                                                                 "/swagger-ui.html",
                                                                 "/swagger-ui/**",
                                                                 "/api-docs/**",

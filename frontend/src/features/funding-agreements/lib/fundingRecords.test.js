@@ -36,8 +36,13 @@ describe('matchesSearch', () => {
 
 describe('codeSortValue', () => {
   it('orders by the funding code', () => {
-    expect(codeSortValue(item({ profileCode: 'FP-2026-014' }))).toBe(2026 * 1_000_000 + 14);
-    expect(codeSortValue(item({ profileId: null, profileCode: null, grantId: 7 }))).toBe(null);
+    expect(codeSortValue(item({ profileCode: 'FPLC-2627-014' }))).toBe(26 * 1_000_000 + 14);
+    // Foreign and local share one counter, so they sort together by number.
+    expect(codeSortValue(item({ profileCode: 'FPFC-2627-015' }))).toBe(26 * 1_000_000 + 15);
+    expect(codeSortValue(item({ profileCode: 'FPLC-2728-001' })))
+      .toBeGreaterThan(codeSortValue(item({ profileCode: 'FPFC-2627-999' })));
+    expect(codeSortValue(item({ profileCode: 'FP-2026-014' }))).toBe(null);
+    expect(codeSortValue(item({ profileCode: null }))).toBe(null);
   });
 });
 

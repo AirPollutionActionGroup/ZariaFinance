@@ -8,7 +8,7 @@ import { FUND_CLASS_CODE_LABEL, FUND_CLASS_CODE_TONE } from '../../donor-managem
 import { formatForeign } from '../../donor-management/lib/foreignContribution.js';
 import { useFundingRecords } from '../hooks/useFunding.js';
 import { STAGE_BY_KEY, codeSortValue } from '../lib/fundingRecords.js';
-import { CLASS_NAME } from '../constants.js';
+import { CLASS_SHORT } from '../constants.js';
 
 const MONEY_SX = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 
@@ -22,7 +22,7 @@ const columns = [
         <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 700 }}>
           {row.profileCode || '—'}
         </Typography>
-        {row.profileCode && row.grantId ? null : (
+        {row.profileCode && row.hasAgreement ? null : (
           <Typography variant="caption" sx={{ color: 'var(--warn)' }}>No agreement yet</Typography>
         )}
       </Box>
@@ -43,12 +43,13 @@ const columns = [
             WebkitLineClamp: 2,
             WebkitBoxOrient: 'vertical',
             overflow: 'hidden',
-            color: row.title ? 'text.primary' : 'text.disabled',
+            color: row.title || row.programmeName ? 'text.primary' : 'text.disabled',
           }}
         >
-          {row.title || 'No purpose recorded'}
+          {/* No purpose: the programme stands in; neither: a plain dash. */}
+          {row.title || row.programmeName || '—'}
         </Typography>
-        {row.programmeName ? (
+        {row.title && row.programmeName ? (
           <Typography variant="caption" color="text.secondary">{row.programmeName}</Typography>
         ) : null}
       </Box>
@@ -62,7 +63,7 @@ const columns = [
       row.classCode ? (
         <Tooltip title={FUND_CLASS_CODE_LABEL[row.classCode] || ''} describeChild>
           <span>
-            <StatusChip label={`${row.classCode} · ${CLASS_NAME[row.classCode]}`} tone={FUND_CLASS_CODE_TONE[row.classCode]} />
+            <StatusChip label={`${row.classCode} · ${CLASS_SHORT[row.classCode]}`} tone={FUND_CLASS_CODE_TONE[row.classCode]} />
           </span>
         </Tooltip>
       ) : (

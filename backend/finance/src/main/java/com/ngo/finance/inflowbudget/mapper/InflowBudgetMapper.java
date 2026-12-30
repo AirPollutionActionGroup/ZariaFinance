@@ -8,6 +8,8 @@ import com.ngo.finance.funding.entity.DonorTrancheCriterion;
 import com.ngo.finance.funding.entity.ForeignAmount;
 import com.ngo.finance.common.enums.FundMode;
 import com.ngo.finance.inflowbudget.dto.response.InflowBudgetLineResponse;
+import com.ngo.finance.inflowbudget.dto.response.InflowBudgetLineResponse.ReceiptItem;
+import com.ngo.finance.inflowbudget.service.FundReceipts;
 import com.ngo.finance.programme.entity.Programme;
 import java.math.BigDecimal;
 import org.springframework.stereotype.Component;
@@ -15,13 +17,19 @@ import org.springframework.stereotype.Component;
 /**
  * Builds an {@link InflowBudgetLineResponse} from a donor tranche criterion,
  * deriving the funding source, donor name, book and a human-readable line
- * description from its disbursement rule / fund profile / donor chain. Nothing
- * is shown as received: credit notes are gone and vouchers are not read yet.
+ * description from its disbursement rule / fund profile / donor chain. What it
+ * has received comes from receipt vouchers, shared out by {@link FundReceipts}.
  */
 @Component
 public class InflowBudgetMapper {
 
+    /** A line with nothing received. */
     public InflowBudgetLineResponse toResponse(DonorTrancheCriterion criterion) {
+        return toResponse(criterion, FundReceipts.Received.NONE);
+    }
+
+    /** A line with what it has received from receipt vouchers (see {@link FundReceipts}). */
+    public InflowBudgetLineResponse toResponse(DonorTrancheCriterion criterion, FundReceipts.Received received) {
         DonorDisbursementRule rule = criterion.getDonorDisbursementRule();
         DonorFundProfile profile = rule.getFundProfile();
         DonorMaster donor = profile.getDonor();
@@ -39,8 +47,18 @@ public class InflowBudgetMapper {
                 .book(resolveBook(donor))
                 .expectedDate(criterion.getExpectedReleaseDate())
                 .expectedAmount(criterion.getAmountCriteria())
-                .receipts(java.util.List.of())
+                .actualAmount(received.amount().signum() > 0 ? received.amount() : null)
+                .actualDate(received.lastDate())
+                .receiptNo(joined(received.receipts().stream().map(ReceiptItem::getNumber)))
+                .receiptRef(joined(received.receipts().stream().map(ReceiptItem::getReference)))
+                .receipts(received.receipts())
                 .build();
+    }
+
+    /** Distinct non-blank values, in order, "; "-joined; null when there are none. */
+    private static String joined(java.util.stream.Stream<String> values) {
+        String s = values.filter(v -> v != null && !v.isBlank()).distinct().collect(java.util.stream.Collectors.joining("; "));
+        return s.isEmpty() ? null : s;
     }
 
     /**

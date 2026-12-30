@@ -1,6 +1,6 @@
 /**
- * Transactions tab of /funding/:id — the credit notes received into this
- * grant and the debit notes charged to it: money in / out / net for the
+ * Transactions tab of /funding/:id — the receipt vouchers received into this
+ * grant and the payment vouchers charged to it: money in / out / net for the
  * current filter, a running balance per row, and a CSV of what is shown.
  */
 import { useMemo, useState } from 'react';
@@ -120,7 +120,7 @@ export function FundingTransactions({ transactions, isLoading, error, onRetry, n
   const columns = [
     {
       key: 'id',
-      header: 'Note',
+      header: 'Voucher',
       width: 190,
       sortValue: (r) => r.id,
       render: (r) => (
@@ -128,7 +128,7 @@ export function FundingTransactions({ transactions, isLoading, error, onRetry, n
           <Direction type={r.type} />
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="body2" sx={{ fontWeight: 700, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{r.id}</Typography>
-            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{r.type === IN ? 'Credit note · in' : 'Debit note · out'}</Typography>
+            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{r.type === IN ? 'Receipt · in' : 'Payment · out'}</Typography>
           </Box>
         </Stack>
       ),
@@ -142,8 +142,8 @@ export function FundingTransactions({ transactions, isLoading, error, onRetry, n
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.partyName}</Typography>
           {r.purpose ? (
-            <Typography sx={{ fontSize: 12, color: 'text.secondary', fontFamily: r.type === IN ? 'monospace' : undefined }}>
-              {r.type === IN ? `Tranche ${r.purpose}` : r.purpose}
+            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
+              {r.purpose}
             </Typography>
           ) : null}
         </Box>
@@ -196,7 +196,7 @@ export function FundingTransactions({ transactions, isLoading, error, onRetry, n
   const exportCsv = () => {
     const csv = toCsv(
       [
-        { header: 'Note', value: (r) => r.id },
+        { header: 'Voucher', value: (r) => r.id },
         { header: 'Type', value: (r) => (r.type === IN ? 'Credit (in)' : 'Debit (out)') },
         { header: 'Date', value: (r) => r.date, asText: true },
         { header: 'From / to', value: (r) => r.partyName },
@@ -280,7 +280,7 @@ export function FundingTransactions({ transactions, isLoading, error, onRetry, n
     <TableFooter>
       <TableRow sx={{ '& td': { borderBottom: 'none', bgcolor: 'var(--card2)', color: 'text.primary', fontSize: 13 } }}>
         <TableCell colSpan={4} sx={{ fontWeight: 600 }}>
-          Net · {plural(shown.length, 'note', 'notes')} · {period}
+          Net · {plural(shown.length, 'voucher', 'vouchers')} · {period}
         </TableCell>
         <TableCell align="right" sx={{ fontWeight: 700, whiteSpace: 'nowrap', color: shownNet < 0 ? 'error.main' : 'text.primary' }}>
           {shownNet < 0 ? '−' : ''}
@@ -295,8 +295,8 @@ export function FundingTransactions({ transactions, isLoading, error, onRetry, n
     <Stack spacing={2}>
       <Card sx={{ px: 2.5, py: 1.75 }}>
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' } }}>
-          <Figure label={`Money in · ${period}`} value={formatInrExact(totalIn)} color={totalIn ? 'success.main' : undefined} note={plural(ins.length, 'credit note', 'credit notes')} />
-          <Figure label="Money out" value={formatInrExact(totalOut)} color={totalOut ? 'error.main' : undefined} note={plural(outs.length, 'debit note', 'debit notes')} />
+          <Figure label={`Money in · ${period}`} value={formatInrExact(totalIn)} color={totalIn ? 'success.main' : undefined} note={plural(ins.length, 'receipt', 'receipts')} />
+          <Figure label="Money out" value={formatInrExact(totalOut)} color={totalOut ? 'error.main' : undefined} note={plural(outs.length, 'payment', 'payments')} />
           <Figure label="Net" value={`${totalIn - totalOut < 0 ? '−' : ''}${formatInrExact(Math.abs(totalIn - totalOut))}`} note="In − out" />
         </Box>
       </Card>
@@ -306,17 +306,17 @@ export function FundingTransactions({ transactions, isLoading, error, onRetry, n
         actions={toolbar}
         columns={columns}
         rows={shown}
-        getRowKey={(r) => `${r.type}-${r.id}`}
+        getRowKey={(r) => `${r.type}-${r.key ?? r.id}`}
         isLoading={isLoading}
         error={error}
         onRetry={onRetry}
         onRowClick={(r) => navigate(r.href)}
         footer={footer}
-        emptyTitle={transactions.length ? 'Nothing in this view' : 'No credit or debit notes yet'}
+        emptyTitle={transactions.length ? 'Nothing in this view' : 'No receipts or payments yet'}
         emptyDescription={
           transactions.length
-            ? `No ${direction === 'in' ? 'credit' : direction === 'out' ? 'debit' : ''} notes in ${period} — try All years.`
-            : 'Money received into this grant (credit notes) and paid from it (debit notes) shows here.'
+            ? `No ${direction === 'in' ? 'receipts' : direction === 'out' ? 'payments' : 'vouchers'} in ${period} — try All years.`
+            : 'Receipt vouchers naming this fund, and payments charged to it, show here.'
         }
       />
     </Stack>

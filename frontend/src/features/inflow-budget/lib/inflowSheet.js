@@ -11,6 +11,7 @@ import { BOOK } from '../../../shared/constants/book.js';
 import { QUARTERS } from '../../budget/constants.js';
 import { formatForeign } from '../../donor-management/lib/foreignContribution.js';
 import { FUNDING_SOURCE_TYPE, RECEIPT_STATUS } from '../constants.js';
+import { lateBucket, lateCountText } from './inflowView.js';
 
 const share = (part, whole) => (whole > 0 ? part / whole : 0);
 const pctText = (part, whole) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '—');
@@ -22,11 +23,12 @@ const bookLabel = (code) => (BOOK[code] ? `${code} · ${BOOK[code]}` : code || '
 /** Status label → xlsx style / PDF colour tone. */
 const STATUS_TONE = {
   [RECEIPT_STATUS.RECEIVED]: 'ok',
+  [RECEIPT_STATUS.PARTIAL]: 'warn',
   [RECEIPT_STATUS.DUE]: 'neutral',
   [RECEIPT_STATUS.PENDING]: 'warn',
   [RECEIPT_STATUS.OVERDUE]: 'err',
 };
-const STATUS_ORDER = [RECEIPT_STATUS.OVERDUE, RECEIPT_STATUS.PENDING, RECEIPT_STATUS.DUE, RECEIPT_STATUS.RECEIVED];
+const STATUS_ORDER = [RECEIPT_STATUS.OVERDUE, RECEIPT_STATUS.PENDING, RECEIPT_STATUS.PARTIAL, RECEIPT_STATUS.DUE, RECEIPT_STATUS.RECEIVED];
 const statusStyle = (s) => (STATUS_TONE[s] && STATUS_TONE[s] !== 'neutral' ? STATUS_TONE[s] : 'bold');
 const lateText = (r) =>
   r.status === RECEIPT_STATUS.RECEIVED
@@ -94,12 +96,12 @@ export function trancheWorkbook(t) {
       [{ v: sub, style: 'muted' }],
       [],
       [
-        ...['#', 'Credit note', 'Received on', 'Receipt ref / UTR'].map((v) => ({ v, style: 'header' })),
+        ...['#', 'Receipt voucher', 'Received on', 'Receipt ref / UTR'].map((v) => ({ v, style: 'header' })),
         { v: 'Amount', style: 'headerRight' },
       ],
       ...receipts.map((r, i) => [
         { v: i + 1, style: 'text' },
-        { v: r.creditNoteId || '', style: 'bold' },
+        { v: r.number || '', style: 'bold' },
         { v: formatDate(r.date), style: 'text' },
         { v: r.reference || '—', style: 'text' },
         { v: Number(r.amount) || 0, style: 'inr' },
@@ -240,14 +242,14 @@ export function scheduleWorkbook(rows, { fyLabel = 'All years', asAt = new Date(
       [{ v: `${receiptRows.length} credit ${receiptRows.length === 1 ? 'note' : 'notes'} received against these tranches`, style: 'muted' }],
       [],
       [
-        ...['Tranche', 'Donor', '#', 'Credit note', 'Received on', 'Receipt ref / UTR'].map((v) => ({ v, style: 'header' })),
+        ...['Tranche', 'Donor', '#', 'Receipt voucher', 'Received on', 'Receipt ref / UTR'].map((v) => ({ v, style: 'header' })),
         { v: 'Amount', style: 'headerRight' },
       ],
       ...receiptRows.map(({ t, rc, n: k }) => [
         { v: t.trancheCode || String(t.id), style: 'bold' },
         { v: t.donor || '', style: 'text' },
         { v: k, style: 'text' },
-        { v: rc.creditNoteId || '', style: 'text' },
+        { v: rc.number || '', style: 'text' },
         { v: formatDate(rc.date), style: 'text' },
         { v: rc.reference || '—', style: 'text' },
         { v: Number(rc.amount) || 0, style: 'inr' },
@@ -456,8 +458,8 @@ export function trancheSheetHtml(t, { printedBy = '', printedAt = new Date() } =
   <h2>Receipts · ${receipts.length}</h2>
   ${
     receipts.length
-      ? `<table class="grid"><thead><tr><th>#</th><th>Credit note</th><th>Received on</th><th>Receipt ref / UTR</th><th class="r">Amount</th></tr></thead><tbody>
-    ${receipts.map((r, i) => `<tr><td>${i + 1}</td><td class="code">${esc(r.creditNoteId)}</td><td>${esc(formatDate(r.date))}</td><td>${esc(r.reference || '—')}</td><td class="r"><b>${money(r.amount)}</b></td></tr>`).join('')}
+      ? `<table class="grid"><thead><tr><th>#</th><th>Receipt voucher</th><th>Received on</th><th>Receipt ref / UTR</th><th class="r">Amount</th></tr></thead><tbody>
+    ${receipts.map((r, i) => `<tr><td>${i + 1}</td><td class="code">${esc(r.number)}</td><td>${esc(formatDate(r.date))}</td><td>${esc(r.reference || '—')}</td><td class="r"><b>${money(r.amount)}</b></td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="4">Total received · ${receipts.length} ${receipts.length === 1 ? 'instalment' : 'instalments'}</td><td class="r">${money(t.received)}</td></tr></tfoot></table>`
       : '<div class="empty">Nothing received yet against this tranche.</div>'
   }
@@ -482,7 +484,7 @@ export function scheduleSheetHtml(rows, { fyLabel = 'All years', filterNote = ''
   const expected = sumOf(rows, (r) => r.expected);
   const received = sumOf(rows, (r) => r.received);
   const outstanding = sumOf(rows, (r) => r.outstanding);
-  const overdue = rows.filter((r) => r.status === RECEIPT_STATUS.OVERDUE);
+  const overdue = rows.filter((r) => lateBucket(r) === 'overdue');
   const bars = (items) =>
     items
       .map(
@@ -507,7 +509,7 @@ export function scheduleSheetHtml(rows, { fyLabel = 'All years', filterNote = ''
     <div class="kpi main"><span>Expected</span><b>${money(expected)}</b><small>${rows.length} ${rows.length === 1 ? 'tranche' : 'tranches'}</small></div>
     <div class="kpi"><span>Received</span><b>${money(received)}</b><small>${pctText(received, expected)} of expected</small></div>
     <div class="kpi"><span>Outstanding</span><b>${money(outstanding)}</b><small>still to come in</small></div>
-    <div class="kpi"><span>Overdue</span><b style="color:${overdue.length ? '#B3372B' : 'inherit'}">${money(sumOf(overdue, (r) => r.outstanding))}</b><small>${overdue.length} ${overdue.length === 1 ? 'tranche' : 'tranches'}</small></div>
+    <div class="kpi"><span>Overdue</span><b style="color:${overdue.length ? '#B3372B' : 'inherit'}">${money(sumOf(overdue, (r) => r.outstanding))}</b><small>${esc(lateCountText(overdue))}</small></div>
   </div>
   ${meter(received, expected)}
 

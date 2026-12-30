@@ -20,7 +20,7 @@ const tranche = {
   daysLate: 0,
   fcraApplicable: true,
   foreign: { currency: 'USD', expectedForeignAmount: 700, fxRate: 93.765 },
-  receipts: [{ creditNoteId: 'CN-2026-007', date: '2026-11-20', reference: '001234567', amount: 70000 }],
+  receipts: [{ number: 'RVLC2627-0007', date: '2026-11-20', reference: '001234567', amount: 70000 }],
 };
 const unpaid = { ...tranche, id: '1', trancheCode: 'FP-2026-001-T1', book: 'LC', foreign: null, receipts: [], received: 0, outstanding: 10000, expected: 10000, status: 'Overdue', daysLate: 58, fcraApplicable: false };
 
@@ -39,7 +39,7 @@ describe('inflow export', () => {
   it('one row per receipt; UTR kept as text; unpaid tranches skipped', () => {
     const lines = inflowReceiptsCsv([tranche, unpaid]).split('\r\n');
     expect(lines).toHaveLength(2);
-    expect(lines[0].endsWith('instalment,credit_note,received_date,receipt_ref_utr,amount')).toBe(true);
-    expect(lines[1].endsWith('1,CN-2026-007,2026-11-20,"=""001234567""",70000')).toBe(true);
+    expect(lines[0].endsWith('instalment,receipt_voucher,received_date,receipt_ref_utr,amount')).toBe(true);
+    expect(lines[1].endsWith('1,RVLC2627-0007,2026-11-20,"=""001234567""",70000')).toBe(true);
   });
 });

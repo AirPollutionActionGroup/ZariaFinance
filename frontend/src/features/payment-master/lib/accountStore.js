@@ -1,13 +1,17 @@
 /**
- * Payment Master: the chart of accounts (groups and ledgers), kept in this
- * browser. There is no server API for it yet. Built-in groups and ledgers live
- * in code; only what the user creates is stored. Pure functions over a
- * Storage-like object ({ getItem, setItem }), so they can be tested without a
- * browser; paymentMasterApi wraps them for the app.
+ * Payment Master: the chart of accounts (groups and ledgers) and its rules.
+ * The server keeps the chart (paymentMasterApi.js; the same rules are checked
+ * there). These pure functions over a Storage-like object ({ getItem, setItem })
+ * work out imports on a copy, read a browser's old store for its one-time upload
+ * (browserUpload.js), and back the localStorage stand-in used by tests.
  *
  * Each book (LC · Local, FC · FCRA) has its own chart: every stored group and
  * ledger carries `book`, and names only need to be unique inside one book. The
  * built-ins (book null) sit in both. Ids are unique across both books.
+ *
+ * The server's ids are its numbers, as text ("123"); the ids below (g-…, l-…) are
+ * only this browser stand-in's. So the rules find the built-in groups they need
+ * (Bank Accounts, Cash-in-Hand, …) by name: built-ins are locked, their names fixed.
  */
 
 import { DEFAULT_GROUPS, DEFAULT_LEDGERS, DEFAULT_MOVES, DEFAULTS_VERSION } from './defaultAccounts.js';
@@ -112,12 +116,25 @@ export const BUILT_IN_LEDGERS = Object.freeze([
   ledger('l-profit-loss', 'Profit & Loss A/c', null, { nature: NATURE.LIABILITIES, drCr: 'Cr' }),
 ]);
 
-const EXTRA_BY_GROUP = Object.freeze({
-  'g-bank-accounts': EXTRA_KIND.BANK,
-  'g-bank-od': EXTRA_KIND.BANK,
-  'g-sundry-debtors': EXTRA_KIND.PARTY,
-  'g-sundry-creditors': EXTRA_KIND.PARTY,
+/** Built-in group names the rules look for. */
+export const BUILT_IN = Object.freeze({
+  CASH_IN_HAND: 'Cash-in-Hand',
+  BANK_ACCOUNTS: 'Bank Accounts',
+  BANK_OD: 'Bank OD A/c',
+  SUNDRY_DEBTORS: 'Sundry Debtors',
+  SUNDRY_CREDITORS: 'Sundry Creditors',
+  CURRENT_LIABILITIES: 'Current Liabilities',
 });
+
+const EXTRA_BY_GROUP = Object.freeze({
+  [BUILT_IN.BANK_ACCOUNTS]: EXTRA_KIND.BANK,
+  [BUILT_IN.BANK_OD]: EXTRA_KIND.BANK,
+  [BUILT_IN.SUNDRY_DEBTORS]: EXTRA_KIND.PARTY,
+  [BUILT_IN.SUNDRY_CREDITORS]: EXTRA_KIND.PARTY,
+});
+
+/** True when g is the built-in group called name. */
+export const isBuiltInGroup = (g, name) => Boolean(g?.builtIn) && g.name === name;
 
 // ── Storage ─────────────────────────────────────────────────────────────────
 
@@ -295,16 +312,21 @@ export function natureOfLedger(groups, l) {
 /** Which extra fields a ledger under this group needs: bank, party or none. */
 export function extraKindOf(groups, groupId) {
   for (const g of lineage(groups, groupId)) {
-    if (EXTRA_BY_GROUP[g.id]) return EXTRA_BY_GROUP[g.id];
+    if (g.builtIn && EXTRA_BY_GROUP[g.name]) return EXTRA_BY_GROUP[g.name];
   }
   return null;
 }
 
-const CASH_BANK_GROUPS = new Set(['g-cash-in-hand', 'g-bank-accounts', 'g-bank-od']);
+/** True when groupId is the built-in group called name, or sits somewhere under it. */
+export function isUnderBuiltIn(groups, groupId, name) {
+  return lineage(groups, groupId).some((g) => isBuiltInGroup(g, name));
+}
+
+const CASH_BANK_GROUPS = new Set([BUILT_IN.CASH_IN_HAND, BUILT_IN.BANK_ACCOUNTS, BUILT_IN.BANK_OD]);
 
 /** True for a ledger under Cash-in-Hand, Bank Accounts or Bank OD A/c (or a group below them). */
 export function isCashOrBankLedger(groups, ledger) {
-  return Boolean(ledger?.groupId) && lineage(groups, ledger.groupId).some((g) => CASH_BANK_GROUPS.has(g.id));
+  return Boolean(ledger?.groupId) && lineage(groups, ledger.groupId).some((g) => g.builtIn && CASH_BANK_GROUPS.has(g.name));
 }
 
 /** Ids of the group and every group under it. */

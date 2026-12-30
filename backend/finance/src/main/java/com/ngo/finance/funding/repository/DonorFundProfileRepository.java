@@ -20,6 +20,13 @@ public interface DonorFundProfileRepository extends JpaRepository<DonorFundProfi
     @Query("SELECT p FROM DonorFundProfile p ORDER BY p.createdAt DESC")
     List<DonorFundProfile> findAllNewestFirst();
 
-    /** A profile by its code (FP-2026-001) — used to match rows in a CSV import. */
+    /** Funding records that have a signed agreement (it lives on the same row). */
+    @Query("SELECT p FROM DonorFundProfile p WHERE p.agreement.agreementDate IS NOT NULL ORDER BY p.id")
+    List<DonorFundProfile> findAllWithAgreement();
+
+    /** Whether the donor has any funding record — then its foreign / local status is fixed. */
+    boolean existsByDonorId(Long donorId);
+
+    /** A profile by its code (FPLC-2627-001) — used to match rows in a CSV import. */
     Optional<DonorFundProfile> findByProfileCode(String profileCode);
 }

@@ -1,7 +1,7 @@
 /**
  * Inflow schedule → CSV, two ways:
  *  - inflowTranchesCsv: one row per grant tranche (expected vs received, status)
- *  - inflowReceiptsCsv: one row per receipt (credit note) against a tranche
+ *  - inflowReceiptsCsv: one row per receipt voucher (its share) on a tranche
  * Rows are the page's view rows (status, quarter, days late already worked out).
  * Amounts are plain numbers (no ₹ / commas) so a spreadsheet can add them up.
  */
@@ -54,7 +54,7 @@ export function inflowReceiptsCsv(rows) {
     [
       ...TRANCHE_FIELDS.map((f) => ({ header: f.header, value: (x) => f.value(x.tranche) })),
       { header: 'instalment', value: (x) => x.n },
-      { header: 'credit_note', value: (x) => x.receipt.creditNoteId || '' },
+      { header: 'receipt_voucher', value: (x) => x.receipt.number || '' },
       { header: 'received_date', value: (x) => x.receipt.date || '' },
       { header: 'receipt_ref_utr', value: (x) => x.receipt.reference || '', asText: true },
       { header: 'amount', value: (x) => Number(x.receipt.amount) || 0 },

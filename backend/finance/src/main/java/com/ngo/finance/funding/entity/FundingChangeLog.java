@@ -36,9 +36,6 @@ public class FundingChangeLog {
     @Column(name = "fund_profile_id", nullable = false)
     private Long fundProfileId;
 
-    @Column(name = "grant_id")
-    private Long grantId;
-
     @Column(name = "change_group", nullable = false, length = 40)
     private String changeGroup;
 

@@ -50,12 +50,12 @@ export function fromFundingResponse(dto) {
   };
 }
 
-/** FundingListItem → a list row. An agreement with no fund profile (none exist today) has no record page. */
+/** FundingListItem → a list row. The agreement lives on the record itself (hasAgreement). */
 export function fromFundingListItem(item) {
   return {
-    key: item.profileId != null ? `fp-${item.profileId}` : `ga-${item.grantId}`,
+    key: `fp-${item.profileId}`,
     profileId: item.profileId ?? null,
-    grantId: item.grantId ?? null,
+    hasAgreement: Boolean(item.hasAgreement),
     profileCode: item.profileCode || null,
     donorId: item.donorId ?? null,
     donorName: item.donorName || '—',

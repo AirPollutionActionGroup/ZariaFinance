@@ -8,7 +8,7 @@ import com.ngo.finance.funding.dto.CreateFundProfileRequest;
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.DisbursementRuleItem;
 import com.ngo.finance.funding.dto.CreateFundProfileRequest.TrancheCriterionItem;
 import com.ngo.finance.donor.entity.DonorMaster;
-import com.ngo.finance.funding.entity.GrantAgreement;
+import com.ngo.finance.funding.entity.Agreement;
 import com.ngo.finance.funding.enums.DisbursementType;
 import com.ngo.finance.geography.repository.CityRepository;
 import com.ngo.finance.funding.dto.FundingRequest;
@@ -53,7 +53,7 @@ public class FundingValidator {
      *                      or editing terms that have no agreement yet)
      * @param creating      true for a new record
      */
-    public void validate(FundingRequest request, DonorMaster donor, GrantAgreement existingGrant, boolean creating) {
+    public void validate(FundingRequest request, DonorMaster donor, Agreement existingGrant, boolean creating) {
         Map<String, String> errors = new LinkedHashMap<>();
         validateTerms(request.getTerms(), donor, creating, errors);
         if (request.getAgreement() != null) {
@@ -196,15 +196,15 @@ public class FundingValidator {
         return Set.of();
     }
 
-    private void validateAgreement(AgreementPart agreement, GrantAgreement existingGrant, Map<String, String> errors) {
+    private void validateAgreement(AgreementPart agreement, Agreement existingGrant, Map<String, String> errors) {
         if (agreement.getStartDate() != null && agreement.getEndDate() != null
                 && agreement.getEndDate().isBefore(agreement.getStartDate())) {
             errors.put("agreement.endDate", "End date must be on or after the start date");
         }
         boolean hasDocument = agreement.getAgreementDocumentPath() != null
                 && !agreement.getAgreementDocumentPath().isBlank();
-        boolean hadDocument = existingGrant != null && existingGrant.getAgreementDocumentPath() != null
-                && !existingGrant.getAgreementDocumentPath().isBlank();
+        boolean hadDocument = existingGrant != null && existingGrant.getDocumentPath() != null
+                && !existingGrant.getDocumentPath().isBlank();
         if (!hasDocument && !hadDocument) {
             errors.put("agreement.agreementDocumentPath", "The signed agreement document is required");
         }

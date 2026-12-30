@@ -602,7 +602,7 @@ export function FundingFormPage({ mode }) {
         title={isEdit ? 'Edit funding' : 'New funding'}
         subtitle={
           isEdit
-            ? `${grant?.agreementName || profile.purpose || profile.profileCode} — terms and agreement are saved together, and every change is logged.`
+            ? `${profile.purpose || profile.profileCode} — terms and agreement are saved together, and every change is logged.`
             : 'The donor, the terms attached to their money, and the agreement signed on them — saved together.'
         }
       />

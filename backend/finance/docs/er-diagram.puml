@@ -156,15 +156,6 @@ package "Donor & Grant Management" {
     ' -- audit --
   }
 
-  entity "donor_mapping" as donor_mapping {
-    * id : BIGINT <<PK>>
-    --
-    * donor_id : BIGINT <<FK, unique>>
-    external_donor_id : VARCHAR(100)
-    mapping_metadata : TEXT
-    ' -- audit --
-  }
-
   entity "programme" as programme {
     * id : BIGINT <<PK>>
     --
@@ -523,6 +514,162 @@ package "Notifications" {
   }
 }
 
+package "Accounts (Payment Master & Vouchers)" {
+
+  entity "account_group" as account_group {
+    * id : BIGINT <<PK>>
+    --
+    * name : VARCHAR(255)
+    parent_id : BIGINT <<FK>>
+    nature : VARCHAR(20) (primary groups)
+    affects_gross_profit : BOOLEAN
+    book : VARCHAR(255) (ContributionType LC / FC; NULL = built-in, both)
+    * built_in : BOOLEAN
+    ' -- audit --
+  }
+
+  entity "account_ledger" as account_ledger {
+    * id : BIGINT <<PK>>
+    --
+    * name : VARCHAR(255)
+    group_id : BIGINT <<FK>>
+    nature : VARCHAR(20) (Profit & Loss A/c only)
+    * opening_balance : NUMERIC(15,2)
+    * dr_cr : VARCHAR(2)
+    book : VARCHAR(255) (ContributionType LC / FC)
+    * built_in : BOOLEAN
+    bank_holder / bank_account_number / bank_ifsc / bank_branch
+    party_gstin / party_pan / party_bill_by_bill
+    ' -- audit --
+  }
+
+  entity "receipt_voucher" as receipt_voucher {
+    * id : BIGINT <<PK>> (voucher_id_seq, shared by the 4 voucher tables)
+    --
+    * number : VARCHAR(30) <<unique>> (RVLC2627-0001: type, book, FY, serial; older RV/2026-27/0001 kept)
+    * voucher_date : DATE
+    * book : VARCHAR(255) (LC / FC, ContributionType)
+    * account_id : BIGINT <<FK>> (cash / bank)
+    * mode : VARCHAR(20)
+    reference : VARCHAR(100)
+    donor_id : BIGINT <<FK>> (donor_master)
+    fund_id : BIGINT <<FK>> (donor_fund_profile; only with donor_id)
+    narration : TEXT
+    tally_voucher_type : VARCHAR(40)
+    tally_voucher_no : VARCHAR(30)
+    * status : VARCHAR(10) (POSTED / CANCELLED)
+    * sample : BOOLEAN
+    cancel_reason / cancelled_by / cancelled_at
+    ' -- audit --
+  }
+
+  entity "receipt_voucher_line" as receipt_voucher_line {
+    * id : BIGINT <<PK>>
+    --
+    * voucher_id : BIGINT <<FK>>
+    * position : INT
+    * ledger_id : BIGINT <<FK>>
+    * amount : NUMERIC(15,2) (> 0)
+    note : TEXT
+  }
+
+  entity "payment_voucher" as payment_voucher {
+    * id : BIGINT <<PK>> (voucher_id_seq, shared by the 4 voucher tables)
+    --
+    * number : VARCHAR(30) <<unique>> (PVLC2627-0001: type, book, FY, serial; older PV/2026-27/0001 kept)
+    * voucher_date : DATE
+    * book : VARCHAR(255) (ContributionType LC / FC)
+    * account_id : BIGINT <<FK>> (cash / bank)
+    * mode : VARCHAR(20)
+    reference : VARCHAR(100)
+    narration : TEXT
+    tally_voucher_type : VARCHAR(40)
+    tally_voucher_no : VARCHAR(30)
+    * status : VARCHAR(10) (POSTED / CANCELLED)
+    * sample : BOOLEAN
+    cancel_reason / cancelled_by / cancelled_at
+    ' -- audit --
+  }
+
+  entity "payment_voucher_line" as payment_voucher_line {
+    * id : BIGINT <<PK>>
+    --
+    * voucher_id : BIGINT <<FK>>
+    * position : INT
+    * ledger_id : BIGINT <<FK>>
+    * amount : NUMERIC(15,2) (> 0)
+    note : TEXT
+    funding : TEXT (JSON cost centre)
+    against_journal_id : BIGINT <<FK>> (journal paid)
+    against_line_id / against_number / against_entry
+    against_funding : TEXT (JSON)
+  }
+
+  entity "contra_voucher" as contra_voucher {
+    * id : BIGINT <<PK>> (voucher_id_seq, shared by the 4 voucher tables)
+    --
+    * number : VARCHAR(30) <<unique>> (CVLC2627-0001: type, book, FY, serial; older CV/2026-27/0001 kept)
+    * voucher_date : DATE
+    * account_id : BIGINT <<FK>> (cash / bank)
+    * mode : VARCHAR(20)
+    reference : VARCHAR(100)
+    narration : TEXT
+    tally_voucher_type : VARCHAR(40)
+    tally_voucher_no : VARCHAR(30)
+    * status : VARCHAR(10) (POSTED / CANCELLED)
+    * sample : BOOLEAN
+    cancel_reason / cancelled_by / cancelled_at
+    ' -- audit --
+  }
+
+  entity "contra_voucher_line" as contra_voucher_line {
+    * id : BIGINT <<PK>>
+    --
+    * voucher_id : BIGINT <<FK>>
+    * position : INT
+    * ledger_id : BIGINT <<FK>>
+    * amount : NUMERIC(15,2) (> 0)
+    note : TEXT
+  }
+
+  entity "journal_voucher" as journal_voucher {
+    * id : BIGINT <<PK>> (voucher_id_seq, shared by the 4 voucher tables)
+    --
+    * number : VARCHAR(30) <<unique>> (JVLC2627-0001: type, book, FY, serial; older JV/2026-27/0001 kept)
+    * voucher_date : DATE
+    * book : VARCHAR(255) (ContributionType LC / FC)
+    narration : TEXT
+    tally_voucher_type : VARCHAR(40)
+    tally_voucher_no : VARCHAR(30)
+    * status : VARCHAR(10) (POSTED / CANCELLED)
+    * sample : BOOLEAN
+    cancel_reason / cancelled_by / cancelled_at
+    ' -- audit --
+  }
+
+  entity "journal_voucher_line" as journal_voucher_line {
+    * id : BIGINT <<PK>>
+    --
+    * voucher_id : BIGINT <<FK>>
+    * position : INT
+    * ledger_id : BIGINT <<FK>>
+    * amount : NUMERIC(15,2) (> 0)
+    note : TEXT
+    * line_id : VARCHAR(40) <<unique per voucher>>
+    * entry : INT <<FK>> ((voucher_id, entry) → journal_voucher_entry)
+    * side : VARCHAR(2) (Dr / Cr)
+  }
+
+  entity "journal_voucher_entry" as journal_voucher_entry {
+    * id : BIGINT <<PK>>
+    --
+    * voucher_id : BIGINT <<FK>> (ON DELETE CASCADE)
+    * entry_no : INT (0, 1, 2…) <<unique per voucher>>
+    donor_id : BIGINT <<FK>> (donor_master)
+    fund_id : BIGINT <<FK>> (donor_fund_profile; only with donor_id)
+  }
+}
+
 package "Misc / Legacy" {
 
   entity "messages" as messages {
@@ -535,6 +682,28 @@ package "Misc / Legacy" {
 ' ============================================================
 ' Relationships
 ' ============================================================
+
+' -- Accounts --
+account_group ||--o{ account_group : "parent of"
+account_group ||--o{ account_ledger : "holds"
+account_ledger ||--o{ receipt_voucher : "cash / bank account of"
+account_ledger ||--o{ payment_voucher : "cash / bank account of"
+account_ledger ||--o{ contra_voucher : "cash / bank account of"
+receipt_voucher ||--o{ receipt_voucher_line : "has"
+donor_master |o--o{ receipt_voucher : "gives money in"
+donor_fund_profile |o--o{ receipt_voucher : "received under"
+payment_voucher ||--o{ payment_voucher_line : "has"
+contra_voucher ||--o{ contra_voucher_line : "has"
+journal_voucher ||--o{ journal_voucher_line : "has"
+journal_voucher ||--|{ journal_voucher_entry : "has"
+journal_voucher_entry ||--o{ journal_voucher_line : "groups"
+donor_master |o--o{ journal_voucher_entry : "funds"
+donor_fund_profile |o--o{ journal_voucher_entry : "charged to"
+account_ledger ||--o{ receipt_voucher_line : "posted to"
+account_ledger ||--o{ payment_voucher_line : "posted to"
+account_ledger ||--o{ contra_voucher_line : "posted to"
+account_ledger ||--o{ journal_voucher_line : "posted to"
+journal_voucher ||--o{ payment_voucher_line : "paid against"
 
 ' -- Reference Data (Geography) --
 country_master ||--o{ state_master : "has"
@@ -561,7 +730,6 @@ country_master |o--o{ donor_master : "based in"
 donor_master ||--o{ donor_contact : "has"
 city_master |o--o{ donor_contact : "located in"
 state_master |o--o{ donor_contact : "located in"
-donor_master ||--o| donor_mapping : "maps to external id via"
 donor_master ||--o{ donor_fund_profile : "defines"
 programme |o--o{ donor_fund_profile : "ties"
 donor_fund_profile ||--o{ spendable_geography : "restricts spend to"

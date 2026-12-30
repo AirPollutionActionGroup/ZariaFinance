@@ -151,7 +151,7 @@ public class FundingTermsIntegrationTest {
 
         createTerms(donor, request)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.terms.profileCode").value(matchesPattern("FP-\\d{4}-\\d{3,}")))
+                .andExpect(jsonPath("$.terms.profileCode").value(matchesPattern("FPLC-\\d{4}-\\d{3,}")))
                 .andExpect(jsonPath("$.terms.geographies.length()").value(1))
                 .andExpect(jsonPath("$.terms.geographies[0].stateId").value(stateId))
                 .andExpect(jsonPath("$.terms.utilisationRules[0].ruleType").value("ADMIN_OVERHEAD_COST"))

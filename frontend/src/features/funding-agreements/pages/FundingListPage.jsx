@@ -35,9 +35,11 @@ import { useFundingRecords } from '../hooks/useFunding.js';
 import { StagePipeline } from '../components/StagePipeline.jsx';
 import { STAGE_BY_KEY, codeSortValue, matchesSearch } from '../lib/fundingRecords.js';
 import { fundingCsv, fundingWorkbook } from '../lib/fundingExport.js';
-import { CLASS_NAME, MODULE_ID } from '../constants.js';
+import { CLASS_SHORT, MODULE_ID } from '../constants.js';
 
 const MONEY_SX = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
+/** Wide enough for full class names and a wider donor column; below it (laptops) the table packs tighter so Stage fits. */
+const WIDE = '@media (min-width: 1400px)';
 const DAY = 24 * 60 * 60 * 1000;
 /** Agreements ending within this many days are flagged. */
 const ENDING_SOON_DAYS = 60;
@@ -50,13 +52,45 @@ const CLASS_FILTER_OPTIONS = [
   { value: 'none', label: 'Class not set' },
 ];
 
+/** A small inline tag (FCRA, days left) — lighter than a chip, so rows keep one height. */
+const TAG_SX = {
+  display: 'inline-block',
+  px: 0.6,
+  py: 0.1,
+  borderRadius: 1,
+  fontSize: 10.5,
+  fontWeight: 700,
+  letterSpacing: 0.3,
+  lineHeight: 1.5,
+  whiteSpace: 'nowrap',
+  verticalAlign: 'middle',
+};
+
+/** FPFC-… codes are foreign contribution (FCRA / FC book); FPLC-… are local. */
+const isForeign = (r) => /^FPFC-/.test(r.profileCode || '');
+
 const committedOf = (r) => (r.hasSchedule ? Number(r.committed) || 0 : 0);
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+
+/** "2026-11-20" → "Nov 2026" (the short range used when the table is tight). */
+const monthYear = (iso) => new Date(iso).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+
+/** How long an agreement runs: "12 days", "4 months", "1 yr 6 months". */
+function durationLabel(startIso, endIso) {
+  if (!startIso || !endIso) return '';
+  const days = Math.round((new Date(endIso) - new Date(startIso)) / DAY) + 1;
+  if (days < 45) return `${days} ${days === 1 ? 'day' : 'days'}`;
+  const months = Math.round(days / 30.44);
+  if (months < 24) return `${months} months`;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  return rest ? `${years} yr ${rest} ${rest === 1 ? 'month' : 'months'}` : `${years} years`;
+}
 
 /** Days from `asAt` to an ISO date (negative once it has passed). */
 const daysUntil = (iso, asAt) => (iso ? Math.ceil((new Date(iso).getTime() - asAt.getTime()) / DAY) : null);
 
-/** ₹ received per fund profile — the inflow lines' actuals (credit notes against its tranches). */
+/** ₹ received per fund profile — the inflow lines' actuals (receipt vouchers on its fund, shared over its tranches). */
 function useReceivedByProfile() {
   const linesQuery = useInflowBudgetLines();
   const byProfile = useMemo(() => {
@@ -147,41 +181,37 @@ export function FundingListPage() {
           <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 700 }}>
             {row.profileCode || '—'}
           </Typography>
-          {row.profileCode && row.grantId ? null : row.profileCode ? (
-            <Typography variant="caption" sx={{ color: 'var(--warn)' }}>No agreement yet</Typography>
-          ) : (
-            <Typography variant="caption" color="text.disabled">No fund profile linked</Typography>
-          )}
+          {/* "No agreement yet" is the Stage chip's job ("Terms only"); here, flag foreign-contribution funds. */}
+          {isForeign(row) ? (
+            <Tooltip title="Foreign contribution — kept separate under the FCRA" describeChild>
+              <Box component="span" sx={{ ...TAG_SX, mt: 0.25, color: 'var(--info)', bgcolor: 'var(--info-bg)' }}>
+                FCRA
+              </Box>
+            </Tooltip>
+          ) : null}
         </Box>
       ),
     },
     {
-      key: 'title',
-      header: 'Agreement · donor',
-      sortValue: (row) => row.title || row.donorName,
-      render: (row) => (
-        <Box sx={{ minWidth: { xs: 160, lg: 190 }, maxWidth: 300 }}>
-          <Typography
-            variant="body2"
-            title={row.title || ''}
-            sx={{
-              fontWeight: 600,
-              lineHeight: 1.35,
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-              color: row.title ? 'text.primary' : 'text.disabled',
-            }}
-          >
-            {row.title || 'No purpose recorded'}
-          </Typography>
-          <Typography variant="caption" color="text.secondary" noWrap component="div" title={[row.donorName, row.programmeName].filter(Boolean).join(' · ')}>
-            {row.donorName}
-            {row.programmeName ? ` · ${row.programmeName}` : ''}
-          </Typography>
-        </Box>
-      ),
+      // Every record has a donor, so it leads; purpose and programme (either may be blank) follow.
+      key: 'donor',
+      header: 'Donor · purpose',
+      sortValue: (row) => row.donorName,
+      render: (row) => {
+        const about = [row.title, row.programmeName].filter(Boolean).join(' · ');
+        return (
+          <Box sx={{ minWidth: 160, maxWidth: 200, [WIDE]: { minWidth: 190, maxWidth: 225 } }}>
+            <Typography variant="body2" noWrap title={row.donorName || ''} sx={{ fontWeight: 600, lineHeight: 1.35 }}>
+              {row.donorName || '—'}
+            </Typography>
+            {about ? (
+              <Typography variant="caption" color="text.secondary" noWrap component="div" title={about}>
+                {about}
+              </Typography>
+            ) : null}
+          </Box>
+        );
+      },
     },
     {
       key: 'class',
@@ -196,8 +226,8 @@ export function FundingListPage() {
                 tone={FUND_CLASS_CODE_TONE[row.classCode]}
                 label={
                   <>
-                    <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>{`${row.classCode} · ${CLASS_NAME[row.classCode]}`}</Box>
-                    <Box component="span" sx={{ display: { lg: 'none' } }}>{`Class ${row.classCode}`}</Box>
+                    <Box component="span" sx={{ display: 'none', [WIDE]: { display: 'inline' } }}>{`${row.classCode} · ${CLASS_SHORT[row.classCode]}`}</Box>
+                    <Box component="span" sx={{ [WIDE]: { display: 'none' } }}>{`Class ${row.classCode}`}</Box>
                   </>
                 }
               />
@@ -212,21 +242,40 @@ export function FundingListPage() {
       header: 'Period',
       sortValue: (row) => row.endDate,
       render: (row) => {
-        if (!row.startDate) return <Typography variant="caption" color="text.disabled">Set on agreement</Typography>;
+        if (!row.startDate) return <Typography variant="caption" color="text.disabled">Dates set on agreement</Typography>;
         const soon = row.daysLeft != null && row.daysLeft >= 0 && row.daysLeft <= ENDING_SOON_DAYS && !['completed', 'terminated'].includes(row.stage);
         const ended = row.daysLeft != null && row.daysLeft < 0 && !['completed', 'terminated'].includes(row.stage);
+        // Start and end read as one range, with equal weight; how long it runs goes underneath.
         return (
-          <Box sx={{ whiteSpace: 'nowrap' }}>
-            <Typography variant="body2" sx={{ lineHeight: 1.35 }}>{formatDate(row.startDate)}</Typography>
-            <Typography variant="caption" color="text.secondary">to {formatDate(row.endDate)}</Typography>
-            {soon ? (
-              <Typography variant="caption" sx={{ display: 'block', color: 'var(--warn)', fontWeight: 700 }}>
-                Ends in {row.daysLeft} {row.daysLeft === 1 ? 'day' : 'days'}
-              </Typography>
-            ) : ended ? (
-              <Typography variant="caption" sx={{ display: 'block', color: 'var(--err)', fontWeight: 700 }}>
-                Ended {-row.daysLeft} {row.daysLeft === -1 ? 'day' : 'days'} ago
-              </Typography>
+          <Box sx={{ whiteSpace: 'nowrap' }} title={`${formatDate(row.startDate)} to ${formatDate(row.endDate)}`}>
+            <Typography variant="body2" sx={{ lineHeight: 1.35, fontVariantNumeric: 'tabular-nums' }}>
+              <Box component="span" sx={{ [WIDE]: { display: 'none' } }}>
+                {monthYear(row.startDate)} – {monthYear(row.endDate)}
+              </Box>
+              <Box component="span" sx={{ display: 'none', [WIDE]: { display: 'inline' } }}>
+                {formatDate(row.startDate)} – {formatDate(row.endDate)}
+              </Box>
+            </Typography>
+            <Typography variant="caption" color="text.secondary">{durationLabel(row.startDate, row.endDate)}</Typography>
+            {soon || ended ? (
+              <Tooltip
+                title={soon
+                  ? `Ends in ${row.daysLeft} ${row.daysLeft === 1 ? 'day' : 'days'} — plan the final report or a renewal`
+                  : `Ended ${-row.daysLeft} ${row.daysLeft === -1 ? 'day' : 'days'} ago, but not completed or closed`}
+                describeChild
+              >
+                <Box
+                  component="span"
+                  sx={{
+                    ...TAG_SX,
+                    ml: 0.75,
+                    color: soon ? 'var(--warn)' : 'var(--err)',
+                    bgcolor: soon ? 'var(--warn-bg)' : 'var(--err-bg)',
+                  }}
+                >
+                  {soon ? `${row.daysLeft}d left` : 'Ended'}
+                </Box>
+              </Tooltip>
             ) : null}
           </Box>
         );
@@ -240,30 +289,34 @@ export function FundingListPage() {
       render: (row) => {
         if (!row.hasSchedule) return <Typography variant="caption" color="text.disabled">No schedule yet</Typography>;
         const share = pct(row.received, committedOf(row));
+        const foreign = row.currency && row.foreignAmount != null ? formatForeign(row.currency, row.foreignAmount) : null;
+        const received = !receipts.isPending && row.received > 0;
+        // The ₹ amount stands alone; the second line carries only what adds something —
+        // the foreign amount (FC book) and money received — and is left out when there is neither.
         return (
-          <Box sx={{ minWidth: 120, ml: 'auto' }}>
-            <Typography variant="body2" sx={{ ...MONEY_SX, fontWeight: 700 }}>
+          <Box sx={{ minWidth: 110, ml: 'auto', textAlign: 'right' }}>
+            <Typography variant="body2" sx={{ ...MONEY_SX, fontWeight: 700, lineHeight: 1.35 }}>
               {formatInrExact(row.committed)}
-              {row.currency && row.foreignAmount != null ? (
-                <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400, fontSize: 11.5, ml: 0.75 }}>
-                  {formatForeign(row.currency, row.foreignAmount)}
-                </Box>
-              ) : null}
             </Typography>
-            {receipts.isPending ? (
-              <Typography variant="caption" color="text.disabled">…</Typography>
-            ) : (
-              <Tooltip title={`${formatInrExact(row.received)} received of ${formatInrExact(committedOf(row))}`} describeChild>
-                <Stack direction="row" spacing={0.75} alignItems="center" justifyContent="flex-end">
-                  <Typography variant="caption" sx={{ ...MONEY_SX, color: row.received ? 'success.main' : 'text.disabled', fontWeight: row.received ? 600 : 400 }}>
-                    {row.received ? `${formatInrExact(row.received)} · ${share}%` : 'nothing received'}
-                  </Typography>
-                  <Box sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: 'var(--line2)', overflow: 'hidden', flexShrink: 0 }}>
-                    <Box sx={{ height: '100%', width: `${Math.min(100, share)}%`, bgcolor: 'var(--ok)' }} />
-                  </Box>
-                </Stack>
-              </Tooltip>
-            )}
+            {foreign || received ? (
+              <Stack direction="row" spacing={0.75} alignItems="center" justifyContent="flex-end">
+                {foreign ? (
+                  <Typography variant="caption" color="text.secondary" sx={MONEY_SX}>{foreign}</Typography>
+                ) : null}
+                {received ? (
+                  <Tooltip title={`${formatInrExact(row.received)} received of ${formatInrExact(committedOf(row))}`} describeChild>
+                    <Stack direction="row" spacing={0.5} alignItems="center">
+                      <Typography variant="caption" sx={{ ...MONEY_SX, color: 'success.main', fontWeight: 600 }}>
+                        {share}% received
+                      </Typography>
+                      <Box sx={{ width: 32, height: 4, borderRadius: 2, bgcolor: 'var(--line2)', overflow: 'hidden', flexShrink: 0 }}>
+                        <Box sx={{ height: '100%', width: `${Math.min(100, share)}%`, bgcolor: 'var(--ok)' }} />
+                      </Box>
+                    </Stack>
+                  </Tooltip>
+                ) : null}
+              </Stack>
+            ) : null}
           </Box>
         );
       },
@@ -281,8 +334,11 @@ export function FundingListPage() {
     },
   ];
 
-  const totalCommitted = rows.reduce((s, r) => s + committedOf(r), 0);
-  const totalReceived = rows.reduce((s, r) => s + r.received, 0);
+  // A terminated agreement no longer commits anything — the same rule as the summary card above.
+  const counted = rows.filter((r) => r.stage !== 'terminated');
+  const terminatedShown = rows.length - counted.length;
+  const totalCommitted = counted.reduce((s, r) => s + committedOf(r), 0);
+  const totalReceived = counted.reduce((s, r) => s + r.received, 0);
   const footer =
     rows.length > 1 ? (
       <TableFooter>
@@ -292,6 +348,11 @@ export function FundingListPage() {
             {filtered ? (
               <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
                 (filtered from {all.length})
+              </Typography>
+            ) : null}
+            {terminatedShown ? (
+              <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                · {terminatedShown} terminated, not counted
               </Typography>
             ) : null}
           </TableCell>
@@ -345,7 +406,7 @@ export function FundingListPage() {
 
       <Stack direction="row" sx={{ mb: 1.5, gap: 1, alignItems: 'center', flexWrap: 'wrap', '& .MuiInputBase-root': { height: 36, fontSize: 13 } }}>
         <Box sx={{ flex: { xs: '1 1 100%', sm: '1 1 240px' }, maxWidth: { sm: 320 } }}>
-          <SearchField value={search} onChange={setSearch} placeholder="Search code, donor or agreement…" />
+          <SearchField value={search} onChange={setSearch} placeholder="Search code, donor or purpose…" />
         </Box>
         <FormControl size="small" sx={{ minWidth: 180 }}>
           <Select value={donorFilter} onChange={(e) => setDonorFilter(e.target.value)} inputProps={{ 'aria-label': 'Donor' }}>

@@ -15,6 +15,7 @@ import com.ngo.finance.geography.repository.CityRepository;
 import com.ngo.finance.geography.repository.CountryRepository;
 import com.ngo.finance.donor.repository.DonorContactRepository;
 import com.ngo.finance.donor.repository.DonorRepository;
+import com.ngo.finance.funding.repository.DonorFundProfileRepository;
 import com.ngo.finance.geography.repository.StateRepository;
 import com.ngo.finance.donor.service.impl.DonorServiceImpl;
 import com.ngo.finance.masters.documenttype.service.DocumentTypeService;
@@ -32,6 +33,9 @@ public class DonorServiceTest {
 
     @Mock
     private DonorRepository donorRepository;
+
+    @Mock
+    private DonorFundProfileRepository fundProfileRepository;
 
     @Mock
     private CountryRepository countryRepository;

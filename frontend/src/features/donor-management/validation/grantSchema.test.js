@@ -4,7 +4,6 @@ import { grantSchema } from './grantSchema.js';
 const valid = {
   donorId: '1',
   fundProfileId: '2',
-  agreementName: 'Clean Air',
   status: 'ACTIVE',
   agreementDate: '2026-01-01',
   startDate: '2026-02-01',

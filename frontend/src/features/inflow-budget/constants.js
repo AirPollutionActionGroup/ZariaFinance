@@ -15,6 +15,7 @@ export const FUNDING_SOURCE_TONE = Object.freeze({
 
 export const RECEIPT_STATUS = Object.freeze({
   RECEIVED: 'Received',
+  PARTIAL: 'Part received',
   DUE: 'Due',
   PENDING: 'Pending',
   OVERDUE: 'Overdue',
@@ -22,6 +23,7 @@ export const RECEIPT_STATUS = Object.freeze({
 
 export const RECEIPT_STATUS_TONE = Object.freeze({
   RECEIVED: 'success',
+  PARTIAL: 'warning',
   DUE: 'neutral',
   PENDING: 'warning',
   OVERDUE: 'error',

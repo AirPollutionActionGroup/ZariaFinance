@@ -9,8 +9,8 @@ import org.springframework.stereotype.Repository;
 
 /**
  * Reads the donor tranche schedule as Inflow Budget lines. A tranche
- * criterion IS the expected receipt row; recording a receipt fills its
- * actual_* columns (see {@link com.ngo.finance.inflowbudget.service.InflowBudgetService}).
+ * criterion IS the expected receipt row; what it has received is read from
+ * receipt vouchers (see {@link com.ngo.finance.inflowbudget.service.FundReceipts}).
  */
 @Repository
 public interface InflowBudgetLineRepository extends JpaRepository<DonorTrancheCriterion, Long> {
@@ -23,6 +23,15 @@ public interface InflowBudgetLineRepository extends JpaRepository<DonorTrancheCr
             + "ORDER BY c.expectedReleaseDate ASC")
     List<DonorTrancheCriterion> findAllInflowLines();
 
-    /** A tranche by its permanent code (FP-2026-001-T2) — used to match rows in a CSV import. */
+    /** Every tranche of one fund profile (what one line receives depends on the others). */
+    @Query("SELECT c FROM DonorTrancheCriterion c "
+            + "JOIN FETCH c.donorDisbursementRule r "
+            + "JOIN FETCH r.fundProfile p "
+            + "JOIN FETCH p.donor d "
+            + "LEFT JOIN FETCH p.programme "
+            + "WHERE p.id = :profileId")
+    List<DonorTrancheCriterion> findInflowLinesOfFund(@org.springframework.data.repository.query.Param("profileId") Long profileId);
+
+    /** A tranche by its permanent code (FPLC-2627-001-T2) — used to match rows in a CSV import. */
     Optional<DonorTrancheCriterion> findByTrancheCode(String trancheCode);
 }

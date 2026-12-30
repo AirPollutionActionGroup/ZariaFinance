@@ -97,8 +97,8 @@ describe('connecting payments to journals', () => {
     expect(suggestions[0].kind).toBe('sum');
     const lines = linesWithSuggestions(pv, suggestions);
     expect(lines.map((l) => [l.amount, l.against?.number || null])).toEqual([
-      ['400', 'JV/2026-27/0001'],
-      ['600', 'JV/2026-27/0002'],
+      ['400', 'JVLC2627-0001'],
+      ['600', 'JVLC2627-0002'],
       ['25', null],
     ]);
     updateVoucher(store, pv.id, paymentForm(pv, lines), master);

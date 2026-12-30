@@ -39,7 +39,6 @@ export function toGrantFormValues(grant) {
   return {
     donorId: grant.donorId != null ? String(grant.donorId) : '',
     fundProfileId: grant.fundProfileId != null ? String(grant.fundProfileId) : '',
-    agreementName: grant.agreementName || '',
     status: grant.status || 'ACTIVE',
     agreementDate: grant.agreementDate || '',
     startDate: grant.startDate || '',
