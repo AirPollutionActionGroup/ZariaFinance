@@ -121,7 +121,7 @@ public class EmployeeDocumentService {
     }
 
     /** PDF / PNG / JPEG from the file's signature bytes; null for anything else. */
-    static String detectContentType(byte[] bytes) {
+    public static String detectContentType(byte[] bytes) {
         if (startsWith(bytes, 0x25, 0x50, 0x44, 0x46)) {
             return "application/pdf";
         }

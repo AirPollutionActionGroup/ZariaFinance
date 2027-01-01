@@ -27,3 +27,6 @@ postgres_data/
 
 # Real Tally exports kept locally to tune Tally Import — never commit them
 tally-samples/
+
+# Real grant agreements and their answers, used to test extraction — never commit them
+agreement-samples/
