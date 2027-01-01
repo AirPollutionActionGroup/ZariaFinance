@@ -28,6 +28,7 @@ import { useFundingHistory, useFundingRecord } from '../hooks/useFunding.js';
 import { useAuth } from '../../../core/auth/index.js';
 import { formatDateTime } from '../../../lib/format/date.js';
 import { FormStep } from '../../../shared/components/FormStep.jsx';
+import { AgreementAutofill } from '../components/AgreementAutofill.jsx';
 import { FundingSaveRail } from '../components/FundingSaveRail.jsx';
 import SaveIcon from '@mui/icons-material/Save';
 import { agreementFormDefaults, fundingFormDefaults, fundingSchema } from '../validation/fundingSchema.js';
@@ -132,7 +133,8 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
     handleSubmit,
     setValue,
     setError,
-    formState: { errors },
+    getValues,
+    formState: { errors, dirtyFields, isSubmitted },
   } = useForm({ resolver: zodResolver(fundingSchema), defaultValues: initialValues });
 
   // Watch the whole form: the summary panel and step markers update live.
@@ -151,6 +153,13 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
     setValue('fcActive', foreignBook);
   }, [foreignBook, isEdit, hadFc, setValue]);
   const donorOptions = donors.map((d) => ({ value: String(d.id), label: `${d.donorName} (${d.donorCode})` }));
+
+  /** Put values read from a document into the form, as if typed: `sets` is { field path: value }. */
+  const applyAutofill = (sets) => {
+    for (const [path, value] of Object.entries(sets)) {
+      setValue(path, value, { shouldDirty: true, shouldValidate: isSubmitted });
+    }
+  };
 
   const save = useMutation({
     // Who is saving and (when editing) why — stored in the record's change history.
@@ -287,6 +296,16 @@ function FundingForm({ mode, profile, grant, donors, initialValues }) {
         ) : null}
 
         <Stack spacing={2.5}>
+        <AgreementAutofill
+          donors={donors}
+          formContext={() => ({
+            values: getValues(),
+            isEdit,
+            modeTouched: Boolean(dirtyFields.fundMode),
+          })}
+          onApply={applyAutofill}
+        />
+
         {/* 1 · Donor — the only place in the form the book (LC / FC) is shown */}
         <FormStep
           id="step-donor"

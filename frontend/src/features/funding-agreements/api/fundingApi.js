@@ -15,6 +15,17 @@ export const fundingApi = {
   /** POST /api/v1/funding — FundingRequest → FundingResponse (201). One transaction. */
   create: (payload) => http.post('/v1/funding', payload),
 
+  /** POST /api/v1/funding/extract — multipart "file" → AgreementExtraction: suggested form values. Saves nothing. */
+  extract: (file, signal) => {
+    const form = new FormData();
+    form.append('file', file);
+    return http.post('/v1/funding/extract', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 300000, // a long scan is read page by page
+      signal,
+    });
+  },
+
   /** PUT /api/v1/funding/{id} — FundingRequest → FundingResponse. One transaction. */
   update: (id, payload) => http.put(`/v1/funding/${id}`, payload),
   /** GET /api/v1/funding/{id}/history → FundingHistoryEntry[] (newest first). */

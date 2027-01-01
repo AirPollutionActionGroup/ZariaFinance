@@ -15,6 +15,11 @@ export const fundingService = {
     return fromFundingResponse(await fundingApi.getById(id));
   },
 
+  /** Suggested form values read from an agreement file (see lib/agreementAutofill.js). */
+  async extract(file, signal) {
+    return fundingApi.extract(file, signal);
+  },
+
   /** `meta` = { actor, changeNote } — who is saving and why, for the change history. */
   async create(formValues, meta) {
     return fromFundingResponse(await fundingApi.create(toFundingRequest(formValues, meta)));

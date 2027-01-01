@@ -128,7 +128,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.getStatus()).body(errorResponse);
     }
 
-    /** An upload over spring.servlet.multipart.max-file-size (5 MB). */
+    /** An upload over spring.servlet.multipart.max-file-size (25 MB). */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleMaxUploadSize(
             MaxUploadSizeExceededException ex, WebRequest request) {
@@ -138,7 +138,7 @@ public class GlobalExceptionHandler {
                 .timestamp(LocalDateTime.now())
                 .status(HttpStatus.CONTENT_TOO_LARGE.value())
                 .error("Payload Too Large")
-                .message("File is larger than 5 MB")
+                .message("File is larger than 25 MB")
                 .path(request.getDescription(false).replace("uri=", ""))
                 .build();
 

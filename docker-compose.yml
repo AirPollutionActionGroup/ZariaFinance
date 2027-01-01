@@ -35,7 +35,11 @@ services:
       APP_CORS_ALLOWED_ORIGINS: ${CORS_ORIGINS:-http://localhost:83,http://127.0.0.1:83,http://74.225.180.0:83,http://localhost:5173}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-5174}:5174" # Bind backend only to localhost
-    command: ./gradlew bootRun --no-daemon
+    # Tesseract reads scanned agreements; without it only auto-fill from scans is unavailable.
+    command: >
+      sh -c "(command -v tesseract || apk add --no-cache tesseract-ocr tesseract-ocr-data-eng tesseract-ocr-data-osd fontconfig ttf-dejavu
+      || echo 'Tesseract not installed: auto-fill from scans is unavailable');
+      exec ./gradlew bootRun --no-daemon"
     depends_on:
       db:
         condition: service_healthy
